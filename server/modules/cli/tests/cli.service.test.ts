@@ -61,11 +61,13 @@ test('applies CLI options to the injected environment before starting the server
     '--port',
     '8080',
     '--database-path=/data/app.db',
+    '--https',
   ]);
 
   assert.equal(exitCode, 0);
   assert.equal(harness.environment.SERVER_PORT, '8080');
   assert.equal(harness.environment.DATABASE_PATH, '/data/app.db');
+  assert.equal(harness.environment.HTTPS, 'true');
   assert.equal(harness.getServerStarts(), 1);
 });
 

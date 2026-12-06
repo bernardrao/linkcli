@@ -21,6 +21,7 @@ import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/inde
 import { getConnectableHost } from '../shared/networkHosts.js';
 
 import { createGitModule } from './modules/git/index.js';
+import { createDualProtocolListener, createHttpsRoutes, ensureHttpsCredentials, isHttpsEnabled } from './modules/https/index.js';
 import {
     authenticateToken,
     authenticateWebSocket,
@@ -215,6 +216,9 @@ app.use('/api/agent', parsePublicBody, agentRoutes);
 
 app.use('/api/voice', authenticateToken, parseAuthenticatedBody, voiceRoutes);
 
+// Local CA certificate download for HTTPS mode (public by design, so no auth).
+app.use(createHttpsRoutes());
+
 // Serve public files (like api-docs.html)
 app.use(express.static(path.join(APP_ROOT, 'public')));
 
@@ -309,6 +313,8 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
 const SERVER_PORT = Number.parseInt(process.env.SERVER_PORT || '3001', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const DISPLAY_HOST = getConnectableHost(HOST);
+const HTTPS_ENABLED = isHttpsEnabled();
+const PUBLIC_PROTOCOL = HTTPS_ENABLED ? 'https' : 'http';
 const VITE_PORT = process.env.VITE_PORT || 5173;
 const LOCAL_SERVER_MARKER_PATH = path.join(os.homedir(), '.cloudcli', 'local-server.json');
 
@@ -374,12 +380,17 @@ async function startServer() {
         console.log('');
 
         if (isProduction) {
-            console.log(`${terminalTextStyles.info('[INFO]')} To run in production mode, go to http://${DISPLAY_HOST}:${SERVER_PORT}`);
+            console.log(`${terminalTextStyles.info('[INFO]')} To run in production mode, go to ${PUBLIC_PROTOCOL}://${DISPLAY_HOST}:${SERVER_PORT}`);
         }
 
         console.log(`${terminalTextStyles.info('[INFO]')} To run in development mode with hot-module replacement, go to http://${DISPLAY_HOST}:${VITE_PORT}`);
    
-        server.listen(SERVER_PORT, HOST, async () => {
+        // HTTPS mode keeps `server` for all request/WebSocket handling and only
+        // moves listen() to a listener that accepts HTTPS and loopback HTTP on one port.
+        const httpsCredentials = HTTPS_ENABLED ? await ensureHttpsCredentials() : null;
+        const listener = httpsCredentials ? createDualProtocolListener(server, httpsCredentials) : server;
+
+        listener.listen(SERVER_PORT, HOST, async () => {
             const appInstallPath = APP_ROOT;
             await writeLocalServerMarker().catch((error) => {
                 console.warn('[WARN] Could not write local server marker:', error.message);
@@ -390,7 +401,10 @@ async function startServer() {
             console.log(`  ${terminalTextStyles.bright('CloudCLI Server - Ready')}`);
             console.log(terminalTextStyles.dim('═'.repeat(63)));
             console.log('');
-            console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright('http://' + DISPLAY_HOST + ':' + SERVER_PORT)}`);
+            console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright(PUBLIC_PROTOCOL + '://' + DISPLAY_HOST + ':' + SERVER_PORT)}`);
+            if (httpsCredentials?.caCertPath) {
+                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /cloudcli-ca.crt)`);
+            }
             console.log(`${terminalTextStyles.info('[INFO]')} Installed at: ${terminalTextStyles.dim(appInstallPath)}`);
             console.log(`${terminalTextStyles.tip('[TIP]')}  Run "cloudcli status" for full configuration details`);
             console.log('');
