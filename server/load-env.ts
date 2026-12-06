@@ -23,7 +23,9 @@ function getBootstrapApplicationRoot(importMetaUrl: string) {
 const APP_ROOT = getBootstrapApplicationRoot(import.meta.url);
 
 try {
-  const envPath = path.join(APP_ROOT, '.env');
+  // CLOUDCLI_ENV_FILE points at a .env outside the app root; the single
+  // executable sets it because its app root is a disposable unpack cache.
+  const envPath = process.env.CLOUDCLI_ENV_FILE || path.join(APP_ROOT, '.env');
   const envFile = fs.readFileSync(envPath, 'utf8');
   envFile.split('\n').forEach(line => {
     const trimmedLine = line.trim();

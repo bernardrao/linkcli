@@ -1,0 +1,159 @@
+/**
+ * Entry point embedded in the CloudCLI single executable (Node SEA).
+ *
+ * The executable carries the whole application (server build, client build and
+ * the traced production node_modules) as one gzipped ustar asset. On first run
+ * it is unpacked into ~/.cloudcli/runtime/<hash>/; later runs reuse that tree.
+ *
+ * Usage modes:
+ *   cloudcli [cli args...]           -> runs the CloudCLI command line (default: start server)
+ *   cloudcli /path/to/script.js ...  -> runs a Node script. The server launches helper
+ *                                       scripts with process.execPath, which inside a
+ *                                       SEA is this executable, so they land here.
+ */
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { createRequire } = require('node:module');
+const { pathToFileURL } = require('node:url');
+const sea = require('node:sea');
+
+const BUILD_HASH = '__BUILD_HASH__';
+const APP_ENTRY = 'dist-server/server/modules/cli/cli.js';
+const IMPORT_SHIM = 'sea-import-shim.cjs';
+
+function getRuntimeRoot() {
+  if (process.env.CLOUDCLI_RUNTIME_DIR) {
+    return path.resolve(process.env.CLOUDCLI_RUNTIME_DIR);
+  }
+  return path.join(os.homedir(), '.cloudcli', 'runtime');
+}
+
+function readOctal(buffer, offset, length) {
+  const text = buffer.toString('latin1', offset, offset + length).replace(/\0.*$/s, '').trim();
+  return text ? parseInt(text, 8) : 0;
+}
+
+function readString(buffer, offset, length) {
+  return buffer.toString('utf8', offset, offset + length).replace(/\0.*$/s, '');
+}
+
+/** Unpacks a ustar archive (regular files, directories and symlinks only). */
+function extractTar(archive, targetDir) {
+  let offset = 0;
+  while (offset + 512 <= archive.length) {
+    const header = archive.subarray(offset, offset + 512);
+    if (header.every((byte) => byte === 0)) {
+      break;
+    }
+
+    const name = readString(header, 0, 100);
+    const prefix = readString(header, 345, 155);
+    const entryPath = prefix ? `${prefix}/${name}` : name;
+    const mode = readOctal(header, 100, 8);
+    const size = readOctal(header, 124, 12);
+    const type = String.fromCharCode(header[156] || 48);
+    const linkName = readString(header, 157, 100);
+    const dataStart = offset + 512;
+    offset = dataStart + Math.ceil(size / 512) * 512;
+
+    const destination = path.resolve(targetDir, entryPath);
+    if (destination !== targetDir && !destination.startsWith(targetDir + path.sep)) {
+      throw new Error(`Refusing to unpack outside the runtime directory: ${entryPath}`);
+    }
+
+    if (type === '5') {
+      fs.mkdirSync(destination, { recursive: true });
+    } else if (type === '0' || type === '7') {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, archive.subarray(dataStart, dataStart + size), { mode: mode & 0o777 || 0o644 });
+    } else if (type === '2') {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.symlinkSync(linkName, destination);
+    } else {
+      throw new Error(`Unsupported entry type "${type}" in embedded archive: ${entryPath}`);
+    }
+  }
+}
+
+/** Returns the unpacked application directory, unpacking it on first use. */
+function ensureAppDir() {
+  const runtimeRoot = getRuntimeRoot();
+  const appDir = path.join(runtimeRoot, BUILD_HASH);
+  if (fs.existsSync(path.join(appDir, APP_ENTRY))) {
+    return appDir;
+  }
+
+  fs.mkdirSync(runtimeRoot, { recursive: true });
+  const stagingDir = fs.mkdtempSync(path.join(runtimeRoot, `.${BUILD_HASH}-`));
+  try {
+    const archive = zlib.gunzipSync(Buffer.from(sea.getRawAsset('app.tar.gz')));
+    extractTar(archive, stagingDir);
+    fs.writeFileSync(path.join(stagingDir, IMPORT_SHIM), 'module.exports = (url) => import(url);\n');
+    try {
+      fs.renameSync(stagingDir, appDir);
+    } catch (error) {
+      // Another process won the race and already unpacked the same build.
+      if (!fs.existsSync(path.join(appDir, APP_ENTRY))) {
+        throw error;
+      }
+      fs.rmSync(stagingDir, { recursive: true, force: true });
+    }
+  } catch (error) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    throw error;
+  }
+
+  removeStaleBuilds(runtimeRoot);
+  return appDir;
+}
+
+/** Drops runtimes unpacked by older builds; they are only caches of their executable. */
+function removeStaleBuilds(runtimeRoot) {
+  for (const entry of fs.readdirSync(runtimeRoot)) {
+    if (entry === BUILD_HASH || entry.startsWith('.')) {
+      continue;
+    }
+    try {
+      fs.rmSync(path.join(runtimeRoot, entry), { recursive: true, force: true });
+    } catch {
+      // A still-running older executable may hold files open; leave it.
+    }
+  }
+}
+
+function main() {
+  const appDir = ensureAppDir();
+  const userArgs = process.argv.slice(2);
+  const firstArg = userArgs[0];
+
+  let scriptPath = path.join(appDir, APP_ENTRY);
+  let scriptArgs = userArgs;
+  if (firstArg && /\.[cm]?js$/.test(firstArg) && fs.existsSync(firstArg)) {
+    scriptPath = path.resolve(firstArg);
+    scriptArgs = userArgs.slice(1);
+  }
+
+  // The unpacked app dir is a cache replaced on every upgrade, so settings live
+  // in ~/.cloudcli/.env instead of next to the app.
+  if (!process.env.CLOUDCLI_ENV_FILE) {
+    process.env.CLOUDCLI_ENV_FILE = path.join(os.homedir(), '.cloudcli', '.env');
+  }
+
+  // Make the script see a normal `node <script> ...args` command line.
+  process.argv = [process.execPath, scriptPath, ...scriptArgs];
+
+  // SEA main scripts cannot import() from disk themselves; a CommonJS shim
+  // loaded through a real on-disk require can.
+  const shimPath = path.join(appDir, IMPORT_SHIM);
+  const importFromDisk = createRequire(shimPath)(shimPath);
+  importFromDisk(pathToFileURL(scriptPath).href).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
+
+main();
