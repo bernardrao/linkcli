@@ -3,7 +3,7 @@ import type { i18n as I18n } from 'i18next';
 import { twMerge } from 'tailwind-merge';
 
 import { PLUGIN_TRANSLATION_KEYS } from '@/shared/constants';
-import type { Plugin, Project, ProjectSession, QuickSettingsTab, SlashCommand } from '@/shared/types';
+import type { Plugin, Project, ProjectSession, SlashCommand } from '@/shared/types';
 
 //----------------- DEPLOYMENT MODE ------------
 
@@ -273,15 +273,6 @@ export const isSkillCommand = (command: SlashCommand): boolean =>
 
 // ---------------------------
 
-//----------------- QUICK SETTINGS PANEL ------------
-
-/** DOM id of a quick settings tab button; pairs with `getQuickSettingsTabPanelId` for aria-controls / aria-labelledby. */
-export const getQuickSettingsTabId = (tab: QuickSettingsTab): string => `quick-settings-tab-${tab}`;
-
-/** DOM id of the tabpanel a quick settings tab controls; pairs with `getQuickSettingsTabId`. */
-export const getQuickSettingsTabPanelId = (tab: QuickSettingsTab): string => `quick-settings-tabpanel-${tab}`;
-
-// ---------------------------
 
 //----------------- PLUGIN LOCALIZATION ------------
 

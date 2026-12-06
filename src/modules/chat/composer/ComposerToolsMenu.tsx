@@ -1,14 +1,20 @@
 import { memo, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { EraserIcon, MessageSquareIcon, PaperclipIcon, PlusIcon, XIcon } from 'lucide-react';
+import { EllipsisIcon, EraserIcon, Loader2Icon, MessageSquareIcon, XIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { ComposerMenuItem, ComposerMenuSeparator, ComposerMenuSurface } from '@/modules/chat/composer/ComposerMenuPrimitives';
+import { TRANSCRIPT_EXPORT_FORMATS } from '@/modules/chat/hooks/useTranscriptExport';
+import {
+  ComposerMenuHeading,
+  ComposerMenuItem,
+  ComposerMenuSeparator,
+  ComposerMenuSurface,
+} from '@/modules/chat/composer/ComposerMenuPrimitives';
+import type { TranscriptExportFormat } from '@/modules/chat/utils/chatExport';
 
 type ComposerToolsMenuProps = {
-  onAttachFiles: () => void;
   /** Clears the session's context; absent when the session cannot be cleared. */
   onClearContext?: () => void;
   /** A running turn is still writing to the context, so clearing waits for it. */
@@ -17,21 +23,27 @@ type ComposerToolsMenuProps = {
   slashCommandsCount: number;
   /** Shown only while the composer holds text, as the desktop clear button is. */
   onClearInput?: () => void;
+  /** Downloads the conversation; absent while there is nothing to export. */
+  onExportTranscript?: (format: TranscriptExportFormat) => void;
+  /** The format still being built, shown with a spinner. */
+  exportingFormat?: TranscriptExportFormat | null;
   className?: string;
 };
 
 /**
- * Rendered by chat's ChatComposer on phones, where the footer's left-hand tool
- * buttons (attach, clear context, commands, clear input) collapse into this one
- * popover so the footer fits on a single row.
+ * Rendered by chat's ChatComposer on phones, where the less frequent footer
+ * tools (commands, clear context, clear input, and the transcript export that
+ * desktop shows above the transcript) collapse into this one popover so the
+ * footer fits on a single row. Attaching files stays a separate button.
  */
 function ComposerToolsMenu({
-  onAttachFiles,
   onClearContext,
   isClearContextDisabled,
   onToggleCommandMenu,
   slashCommandsCount,
   onClearInput,
+  onExportTranscript,
+  exportingFormat = null,
   className,
 }: ComposerToolsMenuProps) {
   const { t } = useTranslation('chat');
@@ -41,8 +53,6 @@ function ComposerToolsMenu({
   const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 16 * 16, 'left');
   const ariaLabel = t('composer.toolsMenu', { defaultValue: 'More tools' });
 
-  // Each row closes first, then acts: the attach row must open the file picker
-  // inside the same tap so mobile browsers still count it as a user gesture.
   const runAndClose = (action: () => void) => () => {
     setIsOpen(false);
     action();
@@ -67,18 +77,11 @@ function ComposerToolsMenu({
         aria-label={ariaLabel}
         title={ariaLabel}
       >
-        <PlusIcon className={cn('h-4 w-4 transition-transform', isOpen && 'rotate-45')} />
+        {exportingFormat ? <Loader2Icon className="h-4 w-4 animate-spin" /> : <EllipsisIcon className="h-4 w-4" />}
       </button>
 
       {isOpen && anchor && createPortal(
         <ComposerMenuSurface anchor={anchor} menuRef={menuRef} ariaLabel={ariaLabel}>
-          <ComposerMenuItem
-            role="menuitem"
-            icon={<PaperclipIcon className="h-4 w-4" />}
-            label={t('input.attachFiles')}
-            isSelected={false}
-            onSelect={runAndClose(onAttachFiles)}
-          />
           <ComposerMenuItem
             role="menuitem"
             icon={<MessageSquareIcon className="h-4 w-4" />}
@@ -91,7 +94,6 @@ function ComposerToolsMenu({
               </span>
             ) : undefined}
           />
-          {(onClearContext || onClearInput) && <ComposerMenuSeparator />}
           {onClearContext && (
             <ComposerMenuItem
               role="menuitem"
@@ -110,6 +112,29 @@ function ComposerToolsMenu({
               isSelected={false}
               onSelect={runAndClose(onClearInput)}
             />
+          )}
+          {onExportTranscript && (
+            <>
+              <ComposerMenuSeparator />
+              <ComposerMenuHeading>{t('export.heading')}</ComposerMenuHeading>
+              {TRANSCRIPT_EXPORT_FORMATS.map((format) => {
+                const FormatIcon = format.icon;
+                return (
+                  <ComposerMenuItem
+                    key={format.id}
+                    role="menuitem"
+                    icon={<FormatIcon className="h-4 w-4" />}
+                    label={t(format.labelKey)}
+                    isSelected={false}
+                    disabled={exportingFormat !== null}
+                    onSelect={runAndClose(() => onExportTranscript(format.id))}
+                    trailing={exportingFormat === format.id
+                      ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
+                      : undefined}
+                  />
+                );
+              })}
+            </>
           )}
         </ComposerMenuSurface>,
         document.body,

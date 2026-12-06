@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ActivityIcon, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -103,7 +103,7 @@ type TokenUsageMenuProps = {
   planUsage: ClaudePlanUsage | null;
 };
 
-/** The phone layout of TokenUsageSummary: a compact context percentage that opens a popover of usage rows. */
+/** The phone layout of TokenUsageSummary: the 5-hour plan window (reset time, usage), opening a popover of usage rows. */
 function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: TokenUsageMenuProps) {
   const { t } = useTranslation('chat');
   // Whether the usage popover is showing; the trigger toggles it.
@@ -112,7 +112,8 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
   // measured against it, which keeps the clock read out of render.
   const [openedAt, setOpenedAt] = useState(0);
   const close = useCallback(() => setIsOpen(false), []);
-  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 16 * 16, 'left');
+  // Right-aligned: on phones the trigger sits at the right end of the row above the input.
+  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 16 * 16, 'right');
 
   // "…" means waiting for a reading rather than a number: nothing has been
   // reported yet, or the usage runs past the total, which happens when the
@@ -123,6 +124,23 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
   const contextValue = contextPercent === null ? PENDING_VALUE : `${Math.round(contextPercent)}%`;
   const contextToneClass = contextPercent === null ? 'text-muted-foreground' : getUsageToneClass(contextPercent);
   const ariaLabel = t('misc.showTokenUsage');
+
+  // The trigger's pace colour needs the clock; a minute's resolution is plenty
+  // for a five-hour window and keeps the read out of render.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const fiveHourWindow = planUsage?.fiveHour ?? null;
+  const fiveHourValue = fiveHourWindow ? `${Math.round(fiveHourWindow.utilization)}%` : PENDING_VALUE;
+  const fiveHourResetsAt = fiveHourWindow?.resetsAt ? new Date(fiveHourWindow.resetsAt) : null;
+  const fiveHourResetTime = fiveHourResetsAt && !Number.isNaN(fiveHourResetsAt.getTime())
+    ? fiveHourResetsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    : null;
+  const fiveHourToneClass = fiveHourWindow
+    ? getPlanUsageToneClass(fiveHourWindow.utilization, getWindowElapsedPercent(fiveHourWindow, FIVE_HOUR_WINDOW_MS, now))
+    : 'text-muted-foreground';
 
   return (
     <>
@@ -135,16 +153,17 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
           setIsOpen((current) => !current);
         }}
         className={cn(
-          'inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-background/70 px-2 text-xs shadow-sm transition-colors hover:border-primary/25',
+          'inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-background/90 px-2 text-xs shadow-sm backdrop-blur-sm transition-colors hover:border-primary/25',
           isOpen && 'border-primary/25 bg-accent',
         )}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={ariaLabel}
-        title={t('misc.tokensUsed', { count: usedTokens })}
+        title={t('composer.usage.fiveHour', { defaultValue: '5-hour limit' })}
       >
-        <span className="text-muted-foreground">{t('composer.usage.contextShort', { defaultValue: 'ctx' })}</span>
-        <span className={cn('font-medium tabular-nums', contextToneClass)}>{contextValue}</span>
+        {/* When the 5-hour window resets, then how much of it is used. */}
+        {fiveHourResetTime && <span className="tabular-nums text-muted-foreground">{fiveHourResetTime}</span>}
+        <span className={cn('font-medium tabular-nums', fiveHourToneClass)}>{fiveHourValue}</span>
       </button>
 
       {isOpen && anchor && createPortal(

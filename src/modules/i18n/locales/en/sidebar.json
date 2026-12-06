@@ -78,6 +78,7 @@
   "actions": {
     "refresh": "Refresh",
     "settings": "Settings",
+    "quickSettings": "Quick Settings",
     "collapseAll": "Collapse All",
     "expandAll": "Expand All",
     "cancel": "Cancel",

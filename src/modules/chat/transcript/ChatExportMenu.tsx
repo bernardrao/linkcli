@@ -1,13 +1,9 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Braces, Download, FileCode2, FileText, Loader2 } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
 
 import { ActionMenu } from '@/shared/ui';
 import type { ChatMessage, DiffLine, LLMProvider, Project } from '@/shared/types';
-import {
-  downloadTranscriptExport,
-  type TranscriptExportFormat,
-} from '@/modules/chat/utils/chatExport';
+import { TRANSCRIPT_EXPORT_FORMATS, useTranscriptExport } from '@/modules/chat/hooks/useTranscriptExport';
 
 type ChatExportMenuProps = {
   messages: ChatMessage[];
@@ -15,64 +11,28 @@ type ChatExportMenuProps = {
   provider: LLMProvider | string;
   selectedProject?: Project | null;
   createDiff: (oldStr: string, newStr: string) => DiffLine[];
-  /**
-   * Loads the rest of the conversation before exporting.
-   *
-   * The transcript is paged, so `messages` is usually the tail of it. Without
-   * this, exporting a long session silently produced a file containing the
-   * last twenty messages.
-   */
+  /** Loads the rest of the paged conversation before exporting. */
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
 };
 
-const FORMATS: Array<{ id: TranscriptExportFormat; icon: typeof FileText; labelKey: string; descriptionKey: string }> = [
-  { id: 'html', icon: FileCode2, labelKey: 'export.html.label', descriptionKey: 'export.html.description' },
-  { id: 'markdown', icon: FileText, labelKey: 'export.markdown.label', descriptionKey: 'export.markdown.description' },
-  { id: 'json', icon: Braces, labelKey: 'export.json.label', descriptionKey: 'export.json.description' },
-];
-
 /**
- * Rendered by chat's ChatMessagesPane header so the open conversation can be
- * downloaded as a self-contained web page, as Markdown, or as JSON.
+ * Rendered by chat's ChatMessagesPane header on desktop so the open
+ * conversation can be downloaded as a self-contained web page, as Markdown, or
+ * as JSON. Phones export from the composer's tools menu instead.
  */
-export default function ChatExportMenu({
-  messages,
-  sessionTitle,
-  provider,
-  selectedProject,
-  createDiff,
-  onLoadFullTranscript,
-}: ChatExportMenuProps) {
+export default function ChatExportMenu(props: ChatExportMenuProps) {
   const { t } = useTranslation('chat');
-  // Building a large transcript takes long enough to notice, and the download
-  // only appears at the end — without this the button looks unresponsive.
-  const [busyFormat, setBusyFormat] = useState<TranscriptExportFormat | null>(null);
-  // Whether the side-question asides go into the file. Off by default, so a plain export
-  // matches what the session itself saw; the operator opts in from this option.
-  const [includeSideQuestions, setIncludeSideQuestions] = useState(false);
+  const {
+    canExport,
+    busyFormat,
+    includeSideQuestions,
+    setIncludeSideQuestions,
+    runExport,
+  } = useTranscriptExport(props);
 
-  if (messages.length === 0) {
+  if (!canExport) {
     return null;
   }
-
-  const runExport = async (format: TranscriptExportFormat) => {
-    setBusyFormat(format);
-    try {
-      const fullMessages = (await onLoadFullTranscript?.()) ?? messages;
-      await downloadTranscriptExport(format, {
-        messages: fullMessages.length > 0 ? fullMessages : messages,
-        sessionTitle: sessionTitle?.trim() || t('export.untitled'),
-        provider,
-        selectedProject,
-        createDiff,
-        includeSideQuestions,
-      });
-    } catch (error) {
-      console.error('Failed to export conversation:', error);
-    } finally {
-      setBusyFormat(null);
-    }
-  };
 
   return (
     <ActionMenu
@@ -101,7 +61,7 @@ export default function ChatExportMenu({
           </label>
         </div>
       )}
-      items={FORMATS.map((format) => ({
+      items={TRANSCRIPT_EXPORT_FORMATS.map((format) => ({
         key: format.id,
         label: t(format.labelKey),
         description: t(format.descriptionKey),

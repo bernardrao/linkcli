@@ -1,59 +1,38 @@
 import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 
+import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
-import { useProjectSlashCommands } from '@/shared/hooks/useProjectSlashCommands';
-import { useSelectedProvider } from '@/shared/hooks/useSelectedProvider';
 import { useUiPreferences, useSetUiPreference } from '@/shared/context/UiPreferencesContext';
 import { useTheme } from '@/shared/context/ThemeContext';
 import { useQuickSettingsDrag } from '@/modules/quick-settings-panel/hooks/useQuickSettingsDrag';
 import { useQuickSettingsPanelState } from '@/modules/quick-settings-panel/hooks/useQuickSettingsPanelState';
-import type {
-  PreferenceToggleKey,
-  Project,
-  QuickSettingsPreferences,
-  SlashCommand,
-} from '@/shared/types';
-import { getQuickSettingsTabId, getQuickSettingsTabPanelId } from '@/shared/utils';
-import QuickSettingsCommandsTab from '@/modules/quick-settings-panel/QuickSettingsCommandsTab';
+import type { PreferenceToggleKey, QuickSettingsPreferences } from '@/shared/types';
 import QuickSettingsContent from '@/modules/quick-settings-panel/QuickSettingsContent';
 import QuickSettingsHandle from '@/modules/quick-settings-panel/QuickSettingsHandle';
 import QuickSettingsPanelHeader from '@/modules/quick-settings-panel/QuickSettingsPanelHeader';
-import QuickSettingsTabs from '@/modules/quick-settings-panel/QuickSettingsTabs';
 
-type QuickSettingsPanelViewProps = {
-  selectedProject: Project | null;
-  // Receives a command picked on the Commands tab; the caller decides where
-  // it goes (the project workspace hands it to the chat composer).
-  onInsertCommand?: (command: SlashCommand) => void;
-};
-
-/** Exported as QuickSettingsPanel and rendered by the project-workspace module as its quick settings drawer — an overlay by default, docked into the workspace row when pinned. */
-function QuickSettingsPanelView({ selectedProject, onInsertCommand }: QuickSettingsPanelViewProps) {
+/**
+ * Exported as QuickSettingsPanel and rendered by the project-workspace module as
+ * its quick settings drawer — an overlay by default, docked into the workspace
+ * row when pinned. Desktop opens it from an edge handle; phones have no handle
+ * and open it from the sidebar menu through the `openQuickSettings` palette op.
+ */
+function QuickSettingsPanelView() {
   const { isMobile } = useDeviceSettings({ trackPWA: false });
   const canPin = !isMobile;
   const {
     isOpen,
     isPinned,
-    activeTab,
     close,
+    open,
     toggle,
-    selectTab,
     togglePin,
   } = useQuickSettingsPanelState({ canPin });
+  usePaletteOpsRegister({ openQuickSettings: open });
   const { isDarkMode } = useTheme();
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
-  const provider = useSelectedProvider();
-  const {
-    commands,
-    isLoading: isLoadingCommands,
-    error: commandsError,
-  } = useProjectSlashCommands(selectedProject, provider, {
-    // The composer already loads this list on every project switch; only pay
-    // for a second request while the Commands tab is actually showing.
-    enabled: isOpen && activeTab === 'commands',
-  });
   const {
     isDragging,
     handleStyle,
@@ -93,18 +72,6 @@ function QuickSettingsPanelView({ selectedProject, onInsertCommand }: QuickSetti
     [consumeSuppressedClick, toggle],
   );
 
-  const handleInsertCommand = useCallback(
-    (command: SlashCommand) => {
-      onInsertCommand?.(command);
-      // An overlay is in the way of the composer it just filled; a docked panel
-      // is part of the layout and stays.
-      if (!isPinned) {
-        close();
-      }
-    },
-    [close, isPinned, onInsertCommand],
-  );
-
   // Escape dismisses an open overlay. The overlay is the topmost layer, so it
   // must see the key before the handlers underneath it — the chat's
   // capture-phase abort-on-Escape and the editor's close-on-Escape — and
@@ -138,42 +105,29 @@ function QuickSettingsPanelView({ selectedProject, onInsertCommand }: QuickSetti
         onTogglePin={togglePin}
         onClose={close}
       />
-      <QuickSettingsTabs activeTab={activeTab} onSelectTab={selectTab} />
-      <div
-        role="tabpanel"
-        id={getQuickSettingsTabPanelId(activeTab)}
-        aria-labelledby={getQuickSettingsTabId(activeTab)}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {activeTab === 'settings' ? (
-          <QuickSettingsContent
-            isDarkMode={isDarkMode}
-            preferences={quickSettingsPreferences}
-            onPreferenceChange={handlePreferenceChange}
-          />
-        ) : (
-          <QuickSettingsCommandsTab
-            hasProject={selectedProject !== null}
-            commands={commands}
-            isLoading={isLoadingCommands}
-            hasError={commandsError}
-            onInsertCommand={handleInsertCommand}
-          />
-        )}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <QuickSettingsContent
+          isDarkMode={isDarkMode}
+          preferences={quickSettingsPreferences}
+          onPreferenceChange={handlePreferenceChange}
+        />
       </div>
     </div>
   );
 
   return (
     <>
-      <QuickSettingsHandle
-        isOpen={isOpen}
-        isDragging={isDragging}
-        style={handleStyle}
-        onClick={handleToggleFromHandle}
-        onMouseDown={startDrag}
-        onTouchStart={startDrag}
-      />
+      {/* Phones open the drawer from the sidebar menu; a floating handle would cover the chat. */}
+      {!isMobile && (
+        <QuickSettingsHandle
+          isOpen={isOpen}
+          isDragging={isDragging}
+          style={handleStyle}
+          onClick={handleToggleFromHandle}
+          onMouseDown={startDrag}
+          onTouchStart={startDrag}
+        />
+      )}
 
       {/* Docked: a layout column while open, gone while collapsed via the handle (the pin is kept). */}
       {isPinned ? (

@@ -42,6 +42,7 @@ import ComposerModelMenu from '@/modules/chat/composer/ComposerModelMenu';
 import ComposerPermissionMenu from '@/modules/chat/composer/ComposerPermissionMenu';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
 import ComposerToolsMenu from '@/modules/chat/composer/ComposerToolsMenu';
+import type { TranscriptExportFormat } from '@/modules/chat/utils/chatExport';
 
 type MentionableFile = {
   name: string;
@@ -87,6 +88,10 @@ type ChatComposerProps = {
   showUsageMenu?: boolean;
   /** The account's Claude 5h / 7d plan usage, listed in the usage popover; null until a Claude turn reports it. */
   planUsage?: ClaudePlanUsage | null;
+  /** Downloads the conversation from the phone tools menu; absent while there is nothing to export. */
+  onExportTranscript?: (format: TranscriptExportFormat) => void;
+  /** The export format still being built, shown with a spinner in the phone tools menu. */
+  exportingFormat?: TranscriptExportFormat | null;
   slashCommandsCount: number;
   onToggleCommandMenu: () => void;
   hasInput: boolean;
@@ -177,6 +182,8 @@ export default function ChatComposer({
   onClearContext,
   showUsageMenu = false,
   planUsage = null,
+  onExportTranscript,
+  exportingFormat = null,
   onShowTokenUsage,
   slashCommandsCount,
   onToggleCommandMenu,
@@ -300,7 +307,12 @@ export default function ChatComposer({
   const hasQueuedDraft = Boolean(queuedDraft);
   const hasAnyInput = Boolean(input.trim() || attachedFiles.length > 0);
   const canQueueDraft = isLoading && hasAnyInput;
-  const submitHint = canQueueDraft
+  // Enter steers into the running turn by default (see useChatComposerState);
+  // slash commands and providers that cannot steer still queue.
+  const entersSteer = canQueueDraft && supportsSteering && !input.trimStart().startsWith('/');
+  const submitHint = entersSteer
+    ? t('input.hintText.steer', { defaultValue: 'Enter to send into this turn (read at the next tool call)' })
+    : canQueueDraft
     ? hasQueuedDraft
       ? t('input.hintText.appendQueued', { defaultValue: 'Enter to add to the queued message' })
       : t('input.hintText.queue', { defaultValue: 'Enter to queue your next message' })
@@ -319,8 +331,17 @@ export default function ChatComposer({
         // shell's content box. The input below takes its percentage width from that
         // content box, so the tabs line up with the input's edges at every pane width.
         <div className="pointer-events-none absolute inset-x-2 bottom-full z-10 translate-y-px bg-transparent sm:inset-x-4">
-          <div className="chat-content-width mx-auto">
-            <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
+          <div className="chat-content-width mx-auto flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
+            </div>
+            {/* Phones keep the Claude usage button at the right of the status row
+                (where desktop shows Stop), so the footer below stays one row. */}
+            {showUsageMenu && (
+              <div className="pointer-events-auto mb-1.5 shrink-0 md:hidden">
+                <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -509,39 +530,33 @@ export default function ChatComposer({
                 fits on a single row. md matches useDeviceSettings' 768px cut-off. */}
             <ComposerToolsMenu
               className="md:hidden"
-              onAttachFiles={openAttachmentPicker}
               onClearContext={onClearContext}
               isClearContextDisabled={isLoading}
               onToggleCommandMenu={onToggleCommandMenu}
               slashCommandsCount={slashCommandsCount}
               onClearInput={hasInput ? onClearInput : undefined}
+              onExportTranscript={onExportTranscript}
+              exportingFormat={exportingFormat}
             />
 
-            {/* `contents` keeps the buttons as direct flex items on desktop; a
-                wrapper per button would leave Tooltip's empty box in the gap. */}
-            <div className="hidden md:contents">
-              <PromptInputButton
-                tooltip={{ content: t('input.attachFiles') }}
-                onClick={openAttachmentPicker}
-                aria-label={t('input.attachFiles')}
-              >
-                <PaperclipIcon />
-              </PromptInputButton>
-            </div>
+            {/* Attaching is frequent enough to keep its own button on phones too. */}
+            <PromptInputButton
+              tooltip={{ content: t('input.attachFiles') }}
+              onClick={openAttachmentPicker}
+              aria-label={t('input.attachFiles')}
+            >
+              <PaperclipIcon />
+            </PromptInputButton>
 
             {onVoiceTranscript && voiceAvailable && (
               <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
             )}
 
             {showUsageMenu ? (
-              <>
-                <div className="contents md:hidden">
-                  <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} />
-                </div>
-                <div className="hidden md:contents">
-                  <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
-                </div>
-              </>
+              // Phones show the usage menu in the status row above the input instead.
+              <div className="hidden md:contents">
+                <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+              </div>
             ) : (
               <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
             )}
@@ -662,7 +677,7 @@ export default function ChatComposer({
                 }
                 aria-label={submitAriaLabel}
                 title={submitAriaLabel}
-                className="h-10 w-10 sm:h-10 sm:w-10"
+                className="h-8 w-8 md:h-10 md:w-10"
               >
                 {isTranscribing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

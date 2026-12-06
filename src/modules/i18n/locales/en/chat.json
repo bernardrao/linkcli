@@ -182,6 +182,7 @@
     "hintText": {
       "ctrlEnter": "Ctrl+Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands",
       "enter": "Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands",
+      "steer": "Enter to send into this turn (read at the next tool call)",
       "queue": "Enter to queue your next message",
       "appendQueued": "Enter to add to the queued message"
     },
@@ -234,7 +235,6 @@
     "usage": {
       "heading": "Usage",
       "context": "Context",
-      "contextShort": "ctx",
       "details": "Token breakdown",
       "fiveHour": "5-hour limit",
       "sevenDay": "7-day limit",

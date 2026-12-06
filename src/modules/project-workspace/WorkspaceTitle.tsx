@@ -13,6 +13,8 @@ type WorkspaceTitleProps = {
   shouldShowTasksTab: boolean;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
+  /** Phones: title only, without the provider logo or the project name line, to keep the header one short row. */
+  compact?: boolean;
 };
 
 function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: string) => string, pluginDisplayName?: string) {
@@ -50,6 +52,7 @@ export default function WorkspaceTitle({
   selectedSession,
   shouldShowTasksTab,
   onRenameSession,
+  compact = false,
 }: WorkspaceTitleProps) {
   const { t } = useTranslation();
   const { plugins } = usePlugins();
@@ -58,7 +61,10 @@ export default function WorkspaceTitle({
     ? plugins.find((p) => p.name === activeTab.replace('plugin:', ''))?.displayName
     : undefined;
 
-  const showSessionIcon = activeTab === 'chat' && Boolean(selectedSession);
+  const showSessionIcon = !compact && activeTab === 'chat' && Boolean(selectedSession);
+  const projectLine = compact ? null : (
+    <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+  );
   const showChatNewSession = activeTab === 'chat' && !selectedSession;
   const sessionTitle = selectedSession ? getSessionTitle(selectedSession) : '';
 
@@ -113,19 +119,21 @@ export default function WorkspaceTitle({
                 {sessionTitle}
               </h2>
             )}
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            {projectLine}
           </div>
         ) : showChatNewSession ? (
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold leading-tight text-foreground">{t('mainContent.newSession')}</h2>
-            <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            {compact ? null : (
+              <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            )}
           </div>
         ) : (
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-foreground">
               {getTabTitle(activeTab, shouldShowTasksTab, t, pluginDisplayName)}
             </h2>
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            {projectLine}
           </div>
         )}
       </div>

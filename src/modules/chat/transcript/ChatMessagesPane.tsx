@@ -207,7 +207,8 @@ function ChatMessagesPane({
               onLoadAll={loadAllMessages}
             />
           </div>
-          <div className="pointer-events-auto">
+          {/* Phones export from the composer's tools menu; the floating button would cover the transcript. */}
+          <div className="pointer-events-auto hidden md:block">
             <ChatExportMenu
               messages={chatMessages}
               sessionTitle={selectedSession?.summary || selectedSession?.title}

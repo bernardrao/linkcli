@@ -80,12 +80,15 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
   const queueDescription = state === 'responding'
     ? t('sendMenu.queue.descriptionResponding', { defaultValue: 'Send when this turn ends' })
     : t('sendMenu.queue.descriptionBackground', { defaultValue: 'Send when the background work ends' });
-  // Enter only queues while a turn is written; during background work it
-  // opens the "send anyway?" confirm dialog instead, so Queue gets no hint
-  // there, matching that row's own description above.
-  const queueShortcut = state === 'responding'
+  // While a turn is written, Enter steers when the provider can take it and
+  // queues otherwise; during background work it opens the "send anyway?"
+  // confirm dialog instead, so neither row gets a hint there.
+  const canSteer = state === 'responding' && supportsSteering;
+  const sendShortcut = state === 'responding'
     ? (sendByCtrlEnter ? (isApplePlatform ? '⌘↵' : 'Ctrl+↵') : '↵')
     : null;
+  const queueShortcut = canSteer ? null : sendShortcut;
+  const steerShortcut = canSteer ? sendShortcut : null;
   // Esc stops a running turn; background work has no key for Send anyway,
   // so the last row's hint follows the same gate as Queue's.
   const lastShortcut = state === 'responding' ? 'esc' : null;
@@ -105,13 +108,26 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
         aria-expanded={isOpen}
         aria-label={triggerLabel}
         title={triggerLabel}
-        className="h-10 w-10 shrink-0 rounded-lg"
+        className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10"
       >
-        <ChevronUpIcon className="h-5 w-5" />
+        <ChevronUpIcon className="h-4 w-4 md:h-5 md:w-5" />
       </Button>
 
       {isOpen && anchor && createPortal(
         <ComposerMenuSurface anchor={anchor} menuRef={menuRef} ariaLabel={triggerLabel}>
+          {canSteer && (
+            // First, as Enter's default: both rows send the message to this
+            // session and differ only in when it is read.
+            <ComposerMenuItem
+              disabled={!hasInput}
+              isSelected={false}
+              role="menuitem"
+              label={t('sendMenu.steer.label', { defaultValue: 'Steer' })}
+              description={t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })}
+              trailing={steerShortcut ? <ShortcutHint>{steerShortcut}</ShortcutHint> : undefined}
+              onSelect={() => select('steer')}
+            />
+          )}
           <ComposerMenuItem
             disabled={!hasInput}
             isSelected={false}
@@ -121,19 +137,6 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
             trailing={queueShortcut ? <ShortcutHint>{queueShortcut}</ShortcutHint> : undefined}
             onSelect={() => select('queue')}
           />
-          {state === 'responding' && supportsSteering && (
-            // Right under Queue: both send the message to this session, and
-            // differ only in when it is read. The first row stays Queue, so a
-            // tap that lands early still does the safe thing.
-            <ComposerMenuItem
-              disabled={!hasInput}
-              isSelected={false}
-              role="menuitem"
-              label={t('sendMenu.steer.label', { defaultValue: 'Steer' })}
-              description={t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })}
-              onSelect={() => select('steer')}
-            />
-          )}
           {supportsSideQuestions && (
             <ComposerMenuItem
               disabled={!hasText}

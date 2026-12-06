@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { ArrowDownIcon } from 'lucide-react';
 
 import { useTasksSettings } from '@/modules/task-master';
-import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 import PermissionContext from '@/modules/chat/context/PermissionContext';
 import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspaceContext';
@@ -25,6 +24,8 @@ import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHan
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
 import { useSessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { useEscapeToAbortSession } from '@/modules/chat/hooks/useEscapeToAbortSession';
+import { useTranscriptExport } from '@/modules/chat/hooks/useTranscriptExport';
+import type { TranscriptExportFormat } from '@/modules/chat/utils/chatExport';
 import {
   useProcessingSessions,
   useSessionProtectionActions,
@@ -193,6 +194,20 @@ function ChatInterface({
     newSessionTrigger,
     currentSessionId,
   });
+
+  // Phones export from the composer's tools menu (desktop keeps the button above the transcript).
+  const transcriptExport = useTranscriptExport({
+    messages: chatMessages,
+    sessionTitle: selectedSession?.summary || selectedSession?.title,
+    provider,
+    selectedProject,
+    createDiff,
+    onLoadFullTranscript: loadFullTranscript,
+  });
+  const { runExport: runTranscriptExport } = transcriptExport;
+  const handleExportTranscript = useCallback((format: TranscriptExportFormat) => {
+    void runTranscriptExport(format);
+  }, [runTranscriptExport]);
 
   // Brand-new conversation: the composer allocated a stable session id via
   // the session gateway before the first send. Record it locally and put it
@@ -383,27 +398,6 @@ function ChatInterface({
     sessionStore,
     onSteerOutcome: handleSteerOutcome,
   });
-
-  // Lets other modules (the quick settings Commands tab) hand text to the
-  // composer: append it after a separating space, then focus the textarea with
-  // the caret at the end once React has rendered the new value.
-  const insertComposerText = useCallback((text: string) => {
-    setInput((previous) => {
-      const separator = previous && !/\s$/.test(previous) ? ' ' : '';
-      return `${previous}${separator}${text}`;
-    });
-    window.requestAnimationFrame(() => {
-      const textarea = textareaRef.current;
-      if (!textarea) {
-        return;
-      }
-      textarea.focus();
-      const caretPosition = textarea.value.length;
-      textarea.setSelectionRange(caretPosition, caretPosition);
-    });
-  }, [setInput, textareaRef]);
-
-  usePaletteOpsRegister({ insertComposerText });
 
   useEscapeToAbortSession({
     canAbortSession,
@@ -623,6 +617,8 @@ function ChatInterface({
           onClearContext={supportsContextClearing && (currentSessionId || selectedSession?.id) ? handleClearContextClick : undefined}
           showUsageMenu={provider === 'claude'}
           planUsage={planUsage}
+          onExportTranscript={transcriptExport.canExport ? handleExportTranscript : undefined}
+          exportingFormat={transcriptExport.busyFormat}
           isEditingSentMessage={Boolean(editingAnchorId)}
           onCancelEditMessage={cancelEditMessage}
           scheduledMessages={scheduledMessages}

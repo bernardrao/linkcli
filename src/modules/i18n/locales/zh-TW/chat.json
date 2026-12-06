@@ -296,7 +296,6 @@
     "usage": {
       "heading": "用量",
       "context": "上下文",
-      "contextShort": "ctx",
       "details": "Token 明細",
       "fiveHour": "5 小時限額",
       "sevenDay": "7 天限額",

@@ -1,6 +1,7 @@
-import { Settings, ArrowUpCircle, Bug, AlertTriangle } from 'lucide-react';
+import { Settings, ArrowUpCircle, Bug, AlertTriangle, SlidersHorizontal } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
+import { usePaletteOps } from '@/modules/command-palette';
 import { IS_PLATFORM } from '@/shared/utils';
 import type { ReleaseInfo } from '@/shared/types';
 
@@ -39,6 +40,8 @@ export default function SidebarFooter({
   onShowSettings,
   t,
 }: SidebarFooterProps) {
+  const paletteOps = usePaletteOps();
+
   return (
     <div className="flex-shrink-0" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0)' }}>
       {/* Restart-required banner: the running server version differs from the
@@ -187,6 +190,19 @@ export default function SidebarFooter({
           </div>
           <span className="text-sm font-normal text-foreground">{t('actions.joinCommunity')}</span>
         </a>
+      </div>
+
+      {/* Mobile quick settings: phones have no edge handle for the drawer, so it opens from here. */}
+      <div className="px-3 pt-2 md:hidden">
+        <button
+          className="flex h-10 w-full items-center gap-3 rounded-xl bg-muted/40 px-3.5 transition-all hover:bg-muted/60 active:scale-[0.98]"
+          onClick={() => paletteOps.openQuickSettings()}
+        >
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-background/80">
+            <SlidersHorizontal className="h-4 w-4 text-muted-foreground" />
+          </div>
+          <span className="text-sm font-normal text-foreground">{t('actions.quickSettings')}</span>
+        </button>
       </div>
 
       {/* Mobile settings */}

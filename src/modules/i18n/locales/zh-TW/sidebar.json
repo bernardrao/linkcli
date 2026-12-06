@@ -67,6 +67,7 @@
   "actions": {
     "refresh": "重新整理",
     "settings": "設定",
+    "quickSettings": "快速設定",
     "collapseAll": "全部收合",
     "expandAll": "全部展開",
     "cancel": "取消",

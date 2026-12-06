@@ -145,6 +145,7 @@
     "hintText": {
       "ctrlEnter": "Ctrl+Enter 发送 • Shift+Enter 换行 • Tab 切换模式 • / 斜杠命令",
       "enter": "Enter 发送 • Shift+Enter 换行 • Tab 切换模式 • / 斜杠命令",
+      "steer": "Enter 发送到当前回合（下次调用工具时读取）",
       "queue": "Enter 排队发送下一条消息",
       "appendQueued": "Enter 添加到排队消息"
     },
@@ -336,7 +337,6 @@
     "usage": {
       "heading": "用量",
       "context": "上下文",
-      "contextShort": "ctx",
       "details": "Token 明细",
       "fiveHour": "5 小时限额",
       "sevenDay": "7 天限额",

@@ -129,9 +129,10 @@ type SubmitOptions = {
    */
   presetBackgroundChoice?: 'queue' | 'send';
   /**
-   * The send menu's Steer row: while a turn runs, send the message into it
-   * (read at the agent's next tool call) instead of queueing it for after.
-   * Falls through to the ordinary send when no turn is running any more.
+   * While a turn runs, send the message into it (read at the agent's next
+   * tool call) instead of queueing it for after. Unset means the default:
+   * steer, unless `presetBackgroundChoice` is 'queue' (the send menu's Queue
+   * row). Falls through to the ordinary send when no turn is running any more.
    */
   steerIntoTurn?: boolean;
 };
@@ -1283,10 +1284,14 @@ export function useChatComposerState({
           return;
         }
 
-        // Steering sends the message into the running turn instead of after
-        // it, when the send menu asked for that and the provider can take it.
-        // A slash command is a turn of its own, so it always waits in the queue.
-        const steersIntoTurn = submitOptions?.steerIntoTurn === true
+        // Steering sends the message into the running turn (read at the next
+        // tool call) instead of after it. It is the default for Enter and the
+        // send button whenever the provider can take it; only the send menu's
+        // Queue row asks to wait for the turn to end. A slash command is a
+        // turn of its own, so it always waits in the queue.
+        const wantsSteer = submitOptions?.steerIntoTurn
+          ?? submitOptions?.presetBackgroundChoice !== 'queue';
+        const steersIntoTurn = wantsSteer
           && supportsSteering
           && Boolean(sessionKey)
           && !currentInput.trimStart().startsWith('/');

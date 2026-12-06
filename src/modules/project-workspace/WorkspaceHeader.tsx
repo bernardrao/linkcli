@@ -111,6 +111,7 @@ export default function WorkspaceHeader({
             selectedSession={selectedSession}
             shouldShowTasksTab={shouldShowTasksTab}
             onRenameSession={onRenameSession}
+            compact
           />
           <WorkspaceConnectionStatus />
           <WorkspaceTabs

@@ -209,12 +209,33 @@ test('a message the agent read before the run ended is not restored', async () =
   assert.equal(view.result.current.input, '');
 });
 
-test('Enter during a turn still queues, as before', async () => {
+test('Enter during a turn steers into it by default', async () => {
   const { view, sent } = render();
-  await submit(view, 'after this');
+  await submit(view, 'during this');
+
+  assert.equal(steerFrames(sent).length, 1);
+  assert.equal(queued.get('session-1'), undefined);
+});
+
+test('the send menu\'s Queue row still waits for the turn to end', async () => {
+  const { view, sent } = render();
+  await act(async () => {
+    view.result.current.setInput('after this');
+  });
+  await act(async () => {
+    await view.result.current.handleSendMenuChoice('queue');
+  });
 
   assert.equal(steerFrames(sent).length, 0);
   assert.equal(queued.get('session-1')?.content, 'after this');
+});
+
+test('Enter queues a slash command instead of steering it', async () => {
+  const { view, sent } = render();
+  await submit(view, '/compact');
+
+  assert.equal(steerFrames(sent).length, 0);
+  assert.equal(queued.get('session-1')?.content, '/compact');
 });
 
 test('a provider that cannot steer queues even when Steer is asked for', async () => {

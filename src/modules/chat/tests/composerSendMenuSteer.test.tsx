@@ -49,11 +49,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('while a turn is written, Steer sits right under Queue and reports its choice', () => {
+test('while a turn is written, Steer comes first (Enter\'s default) and reports its choice', () => {
   const { onSelect } = renderMenu('responding');
   const menu = open();
 
-  assert.deepEqual(labels(menu), ['Queue', 'Steer', 'Side question', 'Stop']);
+  assert.deepEqual(labels(menu), ['Steer', 'Queue', 'Side question', 'Stop']);
   assert.match(row(menu, 'Steer').textContent ?? '', /Send into this turn; read at the next tool call/);
 
   fireEvent.click(row(menu, 'Steer'));

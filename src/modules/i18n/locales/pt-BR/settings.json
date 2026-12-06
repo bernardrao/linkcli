@@ -85,27 +85,9 @@
       "draggingStatus": "Arrastando...",
       "toggleAndMove": "Clique para alternar, arraste para mover"
     },
-    "tabs": {
-      "settings": "Configurações",
-      "commands": "Comandos"
-    },
     "pin": "Fixar painel aberto",
     "unpin": "Desfixar painel",
-    "close": "Fechar painel",
-    "commands": {
-      "searchPlaceholder": "Pesquisar comandos…",
-      "noProject": "Selecione um projeto para ver seus comandos.",
-      "loading": "Carregando comandos…",
-      "empty": "Nenhum comando disponível para este projeto.",
-      "noMatches": "Nenhum comando corresponde à sua pesquisa.",
-      "loadError": "Os comandos não puderam ser carregados.",
-      "groups": {
-        "builtIn": "Integrados",
-        "custom": "Personalizados",
-        "skills": "Skills"
-      },
-      "insertTitle": "Inserir {{command}} no chat"
-    }
+    "close": "Fechar painel"
   },
   "terminalShortcuts": {
     "title": "Atalhos do terminal",

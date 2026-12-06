@@ -12,53 +12,47 @@ import type { QuickSettingsPanelState } from '@/modules/quick-settings-panel/hoo
 
 /**
  * The panel used to keep `isOpen` in a bare useState, so it forgot everything
- * on reload. The pin and tab choice now persist under `quickSettingsPanel`;
+ * on reload. The pin choice now persists under `quickSettingsPanel`;
  * these tests cover the parsing of that entry and the transitions that decide
  * when a docked panel may be hidden.
  */
 
 const STORAGE_KEY = 'quickSettingsPanel';
 
-const closedUnpinned: QuickSettingsPanelState = { isOpen: false, pinned: false, tab: 'settings' };
-const openUnpinned: QuickSettingsPanelState = { isOpen: true, pinned: false, tab: 'settings' };
-const docked: QuickSettingsPanelState = { isOpen: true, pinned: true, tab: 'commands' };
+const closedUnpinned: QuickSettingsPanelState = { isOpen: false, pinned: false };
+const openUnpinned: QuickSettingsPanelState = { isOpen: true, pinned: false };
+const docked: QuickSettingsPanelState = { isOpen: true, pinned: true };
 
 beforeEach(() => {
   localStorage.clear();
 });
 
 test('no stored entry yields the defaults', () => {
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false, tab: 'settings' });
+  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false });
 });
 
-test('a stored pin and tab are read back', () => {
+test('a stored pin is read back, ignoring the tab older builds stored', () => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true, tab: 'commands' }));
 
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: true, tab: 'commands' });
+  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: true });
 });
 
 test('corrupt JSON falls back to the defaults', () => {
   localStorage.setItem(STORAGE_KEY, '{not json');
 
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false, tab: 'settings' });
+  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false });
 });
 
 test('a non-object entry falls back to the defaults', () => {
   localStorage.setItem(STORAGE_KEY, 'null');
 
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false, tab: 'settings' });
-});
-
-test('an unknown tab is ignored while a valid pin is kept', () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true, tab: 'plugins' }));
-
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: true, tab: 'settings' });
+  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false });
 });
 
 test('a non-boolean pin is treated as unpinned', () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: 'yes', tab: 'commands' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: 'yes' }));
 
-  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false, tab: 'commands' });
+  assert.deepEqual(readStoredQuickSettingsPanelState(), { pinned: false });
 });
 
 test('toggle opens and closes an unpinned panel', () => {
@@ -76,10 +70,10 @@ test('close hides an open unpinned panel and is a no-op when already closed', ()
 
 test('pinning opens the panel and unpinning keeps it open as an overlay', () => {
   const pinned = quickSettingsPanelReducer(closedUnpinned, { type: 'togglePin', canPin: true });
-  assert.deepEqual(pinned, { isOpen: true, pinned: true, tab: 'settings' });
+  assert.deepEqual(pinned, { isOpen: true, pinned: true });
 
   const unpinned = quickSettingsPanelReducer(pinned, { type: 'togglePin', canPin: true });
-  assert.deepEqual(unpinned, { isOpen: true, pinned: false, tab: 'settings' });
+  assert.deepEqual(unpinned, { isOpen: true, pinned: false });
 });
 
 test('close cannot hide a docked panel', () => {
@@ -88,14 +82,13 @@ test('close cannot hide a docked panel', () => {
 
 test('the handle collapses a docked panel without discarding the pin', () => {
   const hidden = quickSettingsPanelReducer(docked, { type: 'toggle' });
-  assert.deepEqual(hidden, { isOpen: false, pinned: true, tab: 'commands' });
+  assert.deepEqual(hidden, { isOpen: false, pinned: true });
   assert.deepEqual(quickSettingsPanelReducer(hidden, { type: 'toggle' }), docked);
 });
 
-test('selecting a tab changes only the tab', () => {
-  const onCommands = quickSettingsPanelReducer(openUnpinned, { type: 'selectTab', tab: 'commands' });
-  assert.deepEqual(onCommands, { ...openUnpinned, tab: 'commands' });
-  assert.equal(quickSettingsPanelReducer(onCommands, { type: 'selectTab', tab: 'commands' }), onCommands);
+test('open shows the panel and leaves an open one untouched', () => {
+  assert.equal(quickSettingsPanelReducer(closedUnpinned, { type: 'open' }).isOpen, true);
+  assert.equal(quickSettingsPanelReducer(openUnpinned, { type: 'open' }), openUnpinned);
 });
 
 test('mobile ignores a pin request', () => {
@@ -105,10 +98,10 @@ test('mobile ignores a pin request', () => {
 test('a pin stored on desktop does not trap the panel open on mobile', () => {
   // The stored pin is kept (it applies again on desktop) but the panel behaves
   // as an unpinned overlay: toggle and close both work.
-  const stored: QuickSettingsPanelState = { isOpen: true, pinned: true, tab: 'settings' };
+  const stored: QuickSettingsPanelState = { isOpen: true, pinned: true };
   assert.equal(quickSettingsPanelReducer(stored, { type: 'close', canPin: false }).isOpen, false);
   const toggled = quickSettingsPanelReducer(stored, { type: 'toggle' });
-  assert.deepEqual(toggled, { isOpen: false, pinned: true, tab: 'settings' });
+  assert.deepEqual(toggled, { isOpen: false, pinned: true });
 });
 
 test('leaving the desktop breakpoint collapses a docked panel but leaves an overlay alone', () => {
@@ -118,27 +111,26 @@ test('leaving the desktop breakpoint collapses a docked panel but leaves an over
 });
 
 test('the hook starts a pinned panel open and docked on desktop', () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true, tab: 'commands' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true }));
 
   const { result } = renderHook(() => useQuickSettingsPanelState({ canPin: true }));
 
   assert.equal(result.current.isOpen, true);
   assert.equal(result.current.isPinned, true);
-  assert.equal(result.current.activeTab, 'commands');
 });
 
 test('the hook starts a pinned panel closed and unpinned on mobile without erasing the pin', () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true, tab: 'commands' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true }));
 
   const { result } = renderHook(() => useQuickSettingsPanelState({ canPin: false }));
 
   assert.equal(result.current.isOpen, false);
   assert.equal(result.current.isPinned, false);
-  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: true, tab: 'commands' });
+  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: true });
 });
 
 test('the hook keeps a docked panel and its handle in step across a viewport change', () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true, tab: 'settings' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ pinned: true }));
 
   const { result, rerender } = renderHook(
     ({ canPin }: { canPin: boolean }) => useQuickSettingsPanelState({ canPin }),
@@ -164,18 +156,17 @@ test('the hook keeps a docked panel and its handle in step across a viewport cha
   assert.equal(result.current.isPinned, true);
 });
 
-test('the hook persists pin and tab changes but not open/closed', () => {
+test('the hook persists pin changes but not open/closed', () => {
   const { result } = renderHook(() => useQuickSettingsPanelState({ canPin: true }));
 
   act(() => {
     result.current.toggle();
   });
-  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: false, tab: 'settings' });
+  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: false });
 
   act(() => {
-    result.current.selectTab('commands');
     result.current.togglePin();
   });
   assert.equal(result.current.isPinned, true);
-  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: true, tab: 'commands' });
+  assert.deepEqual(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? ''), { pinned: true });
 });
