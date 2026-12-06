@@ -1,0 +1,28 @@
+#!/bin/sh
+# Starts CloudCLI under systemd (cloudcli@<user>.service).
+#
+# systemd gives services a bare PATH, but CloudCLI needs to find the user's
+# `claude` (and optionally `codex`) CLI, which usually lives in a per-user
+# directory. Add the usual places before starting; CLAUDE_CLI_PATH in
+# /etc/default/cloudcli or ~/.cloudcli/.env overrides the lookup entirely.
+set -eu
+
+for dir in "$HOME/.local/bin" "$HOME/bin" "$HOME/.npm-global/bin" "$HOME/.bun/bin"; do
+  [ -d "$dir" ] && PATH="$dir:$PATH"
+done
+
+# nvm: prefer the default alias, else the newest installed Node.
+NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+if [ -d "$NVM_DIR/versions/node" ]; then
+  node_bin=""
+  if [ -f "$NVM_DIR/alias/default" ]; then
+    alias_version="$(cat "$NVM_DIR/alias/default")"
+    node_bin="$(ls -d "$NVM_DIR"/versions/node/v"${alias_version#v}"*/bin 2>/dev/null | sort -V | tail -n 1)"
+  fi
+  [ -n "$node_bin" ] || node_bin="$(ls -d "$NVM_DIR"/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$node_bin" ] && PATH="$node_bin:$PATH"
+fi
+
+export PATH
+cd "$HOME"
+exec /usr/lib/cloudcli/cloudcli start

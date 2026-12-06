@@ -1,0 +1,19 @@
+# Settings for cloudcli@<user>.service. Restart after editing:
+#   sudo systemctl restart cloudcli@<user>
+# Per-user settings can also go in ~<user>/.cloudcli/.env.
+
+# Port to listen on.
+#SERVER_PORT=3001
+
+# Address to listen on. 0.0.0.0 = every interface (LAN access);
+# 127.0.0.1 = this machine only.
+#HOST=0.0.0.0
+
+# Serve HTTPS with a certificate from a generated local CA (kept in
+# ~/.cloudcli/tls). Import ~/.cloudcli/tls/ca.crt on each device once.
+#HTTPS=true
+# Extra host names/IPs the certificate should cover (comma-separated).
+#HTTPS_HOSTS=myhost.lan,192.168.1.10
+
+# Full path to the claude CLI, if it is not found automatically.
+#CLAUDE_CLI_PATH=/home/me/.local/bin/claude

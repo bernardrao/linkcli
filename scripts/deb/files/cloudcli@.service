@@ -1,0 +1,21 @@
+[Unit]
+Description=CloudCLI web UI for Claude Code (user %i)
+Documentation=https://github.com/siteboon/claudecodeui
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# CloudCLI drives the user's own Claude Code login, sessions and projects,
+# so it runs as that user rather than as a service account.
+User=%i
+EnvironmentFile=-/etc/default/cloudcli
+ExecStart=/usr/lib/cloudcli/cloudcli-service
+Restart=on-failure
+RestartSec=5
+# A stop must also end the Claude and shell processes the server started.
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
