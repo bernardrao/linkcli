@@ -36,6 +36,16 @@ describe('compaction rows', () => {
     expect(converted[0].compactSummary).toBe('The summary body');
   });
 
+  it('folds a summary the live stream sent without its flag, recognised by its opening line', () => {
+    const text = 'This session is being continued from a previous conversation that ran out of context. The summary below…';
+    for (const role of ['assistant', 'user'] as const) {
+      const converted = normalizedToChatMessages([boundary(), row({ role, content: text })]);
+
+      expect(converted).toHaveLength(1);
+      expect(converted[0].compactSummary).toBe(text);
+    }
+  });
+
   it('draws a summary with no boundary of its own as a compaction all the same', () => {
     const converted = normalizedToChatMessages([summary()]);
 

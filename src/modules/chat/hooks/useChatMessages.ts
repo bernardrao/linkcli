@@ -82,6 +82,13 @@ function parseTaskNotification(content: string): ParsedTaskNotification | null {
  */
 /** The CLI acknowledges a compaction in the stream with the bare word. */
 const COMPACTION_NOTICE = /^Compacted\.?$/;
+/**
+ * Every summary the CLI writes opens with this sentence. The live stream can
+ * deliver the summary without its `isCompactSummary` flag (the flag is only on
+ * the copy written to disk), and an unflagged copy would otherwise be drawn as
+ * a full-height assistant message until the page is reloaded.
+ */
+const COMPACT_SUMMARY_PREAMBLE = /^This session is being continued from a previous conversation that ran out of context\b/;
 
 /**
  * Draws a compaction as one row, whichever order its parts arrive in.
@@ -119,7 +126,9 @@ function appendCompactionRow(
     return true;
   }
 
-  if (msg.isCompactSummary) {
+  const isCompactSummary = Boolean(msg.isCompactSummary)
+    || (msg.kind === 'text' && COMPACT_SUMMARY_PREAMBLE.test(text));
+  if (isCompactSummary) {
     state.foldedSummaries.add(text);
 
     // The unflagged copy is wherever the stream put it, not necessarily the row
