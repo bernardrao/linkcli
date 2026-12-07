@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts CloudCLI under systemd (cloudcli@<user>.service).
+# Starts CloudCLI under systemd (cloudcli-server.service), as the configured user.
 #
 # systemd gives services a bare PATH, but CloudCLI needs to find the user's
 # `claude` (and optionally `codex`) CLI, which usually lives in a per-user

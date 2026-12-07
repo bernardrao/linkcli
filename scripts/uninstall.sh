@@ -171,7 +171,7 @@ command -v dpkg-query >/dev/null 2>&1 && \
 SYSTEMD_USER_UNITS=""; SYSTEMD_SYSTEM_UNITS=""
 if command -v systemctl >/dev/null 2>&1; then
   SYSTEMD_USER_UNITS="$(systemctl --user list-unit-files --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'cloudcli|claude-code-ui|claudecodeui' || true)"
-  # Loaded instances (cloudcli@alice.service) plus non-template unit files.
+  # Loaded units (cloudcli-server.service, older cloudcli@alice.service) plus non-template unit files.
   SYSTEMD_SYSTEM_UNITS="$( { systemctl list-units --all --type=service --no-legend --plain 2>/dev/null; systemctl list-unit-files --type=service --no-legend 2>/dev/null; } \
     | awk '{print $1}' | grep -iE 'cloudcli|claude-code-ui|claudecodeui' | grep -v '@\.service$' | sort -u || true)"
   for u in $SYSTEMD_USER_UNITS; do say "  systemd --user service: $u"; done

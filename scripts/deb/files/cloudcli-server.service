@@ -1,14 +1,17 @@
 [Unit]
-Description=CloudCLI web UI for Claude Code (user %i)
+Description=CloudCLI web UI for Claude Code
 Documentation=https://github.com/siteboon/claudecodeui
 After=network-online.target
 Wants=network-online.target
+# The user to run as is set in this drop-in (written by the package on
+# `sudo apt install`, from the user who ran sudo). Without it the service is
+# skipped rather than run as root.
+ConditionPathExists=/etc/systemd/system/cloudcli-server.service.d/user.conf
 
 [Service]
 Type=simple
 # CloudCLI drives the user's own Claude Code login, sessions and projects,
-# so it runs as that user rather than as a service account.
-User=%i
+# so it runs as that user (User= in user.conf) rather than as a service account.
 EnvironmentFile=-/etc/default/cloudcli
 ExecStart=/usr/lib/cloudcli/cloudcli-service
 Restart=on-failure

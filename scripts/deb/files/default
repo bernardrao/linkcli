@@ -1,5 +1,6 @@
-# Settings for cloudcli@<user>.service. Restart after editing:
-#   sudo systemctl restart cloudcli@<user>
+# Settings for cloudcli-server.service. Restart after editing:
+#   sudo systemctl restart cloudcli-server
+# The user it runs as is in /etc/systemd/system/cloudcli-server.service.d/user.conf.
 # Per-user settings can also go in ~<user>/.cloudcli/.env.
 
 # Port to listen on.

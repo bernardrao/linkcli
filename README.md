@@ -55,20 +55,16 @@ CloudCLI 是一个网页界面，后台调用你本机装好并登录过的 `cla
 sudo apt install ./cloudcli-server_<版本>_amd64.deb
 ```
 
-用 `sudo` 安装时，会自动为执行 sudo 的用户启用并启动服务 `cloudcli@<用户名>`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
+用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `cloudcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
 
-服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。要给别的用户开：
-
-```bash
-sudo systemctl enable --now cloudcli@alice
-```
+服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/cloudcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart cloudcli-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
 
 常用命令：
 
 ```bash
-systemctl status cloudcli@$USER          # 状态
-journalctl -u cloudcli@$USER -f          # 日志
-sudo systemctl restart cloudcli@$USER    # 改完设置后重启
+systemctl status cloudcli-server          # 状态
+journalctl -u cloudcli-server -f          # 日志
+sudo systemctl restart cloudcli-server    # 改完设置后重启
 ```
 
 ### 单个可执行文件
