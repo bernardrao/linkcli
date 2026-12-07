@@ -35,9 +35,9 @@ type UseTranscriptExportOptions = {
 };
 
 /**
- * Used by chat's ChatExportMenu (desktop transcript header) and ChatInterface
- * (the phone composer's tools menu) to download the open conversation as a web
- * page, Markdown or JSON, tracking which format is still being built.
+ * Used by chat's ChatInterface (for the composer's tools menu) to download the
+ * open conversation as a web page, Markdown or JSON, tracking which format is
+ * still being built.
  */
 export function useTranscriptExport({
   messages,

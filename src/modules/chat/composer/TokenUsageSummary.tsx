@@ -1,24 +1,26 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ActivityIcon, ChevronRight } from 'lucide-react';
+import { ActivityIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { ClaudePlanUsage, ClaudePlanUsageWindow } from '@/shared/types';
 import { cn } from '@/shared/utils';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { ComposerMenuHeading, ComposerMenuItem, ComposerMenuSeparator, ComposerMenuSurface } from '@/modules/chat/composer/ComposerMenuPrimitives';
+import { ComposerMenuHeading, ComposerMenuSeparator, ComposerMenuSurface } from '@/modules/chat/composer/ComposerMenuPrimitives';
 
 type TokenUsageSummaryProps = {
   usage: Record<string, unknown> | null;
   onClick?: () => void;
   /**
-   * `button` shows the token count and opens the breakdown directly; `menu` is
-   * the phone layout: a compact percentage that opens a popover of usage rows,
-   * with the breakdown one row away.
+   * `button` shows the token count and opens the breakdown directly; `menu`
+   * (Claude, on phones and desktop) shows the 5-hour plan window and opens a
+   * popover listing context, plan limits and the token breakdown.
    */
   layout?: 'button' | 'menu';
   /** The account's Claude 5h / 7d plan usage, listed under the context row in the `menu` layout. */
   planUsage?: ClaudePlanUsage | null;
+  /** Which edge of the trigger the `menu` popover lines up with: `right` above the phone input, `left` in the desktop footer. */
+  menuAlign?: 'left' | 'right';
 };
 
 const formatTokenCount = (value: number) => {
@@ -99,12 +101,14 @@ function UsageRow({ label, value, valueClassName, detail }: UsageRowProps) {
 type TokenUsageMenuProps = {
   usedTokens: number;
   totalTokens: number;
-  onShowDetails?: () => void;
+  inputTokens: number;
+  outputTokens: number;
   planUsage: ClaudePlanUsage | null;
+  align: 'left' | 'right';
 };
 
-/** The phone layout of TokenUsageSummary: the 5-hour plan window (reset time, usage), opening a popover of usage rows. */
-function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: TokenUsageMenuProps) {
+/** The `menu` layout of TokenUsageSummary: the 5-hour plan window (reset time, usage), opening a popover of every usage row. */
+function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, planUsage, align }: TokenUsageMenuProps) {
   const { t } = useTranslation('chat');
   // Whether the usage popover is showing; the trigger toggles it.
   const [isOpen, setIsOpen] = useState(false);
@@ -112,8 +116,7 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
   // measured against it, which keeps the clock read out of render.
   const [openedAt, setOpenedAt] = useState(0);
   const close = useCallback(() => setIsOpen(false), []);
-  // Right-aligned: on phones the trigger sits at the right end of the row above the input.
-  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 16 * 16, 'right');
+  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close, 16 * 16, align);
 
   // "…" means waiting for a reading rather than a number: nothing has been
   // reported yet, or the usage runs past the total, which happens when the
@@ -216,22 +219,27 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
               />
             );
           })()}
-          {onShowDetails && (
-            <>
-              <ComposerMenuSeparator />
-              <ComposerMenuItem
-                role="menuitem"
-                label={t('composer.usage.details', { defaultValue: 'Token breakdown' })}
-                isSelected={false}
-                onSelect={() => {
-                  setIsOpen(false);
-                  onShowDetails();
-                }}
-                trailing={<ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
-                className="text-muted-foreground"
-              />
-            </>
-          )}
+          {/* The token breakdown is listed in place rather than one click away. */}
+          <ComposerMenuSeparator />
+          <ComposerMenuHeading>{t('composer.usage.details', { defaultValue: 'Token breakdown' })}</ComposerMenuHeading>
+          <UsageRow
+            label={t('composer.usage.inputTokens', { defaultValue: 'Input' })}
+            value={inputTokens > 0 ? formatTokenCount(inputTokens) : PENDING_VALUE}
+            valueClassName={inputTokens > 0 ? 'text-foreground' : 'text-muted-foreground'}
+            detail=""
+          />
+          <UsageRow
+            label={t('composer.usage.outputTokens', { defaultValue: 'Output' })}
+            value={outputTokens > 0 ? formatTokenCount(outputTokens) : PENDING_VALUE}
+            valueClassName={outputTokens > 0 ? 'text-foreground' : 'text-muted-foreground'}
+            detail=""
+          />
+          <UsageRow
+            label={t('composer.usage.totalTokens', { defaultValue: 'Total' })}
+            value={usedTokens > 0 ? formatTokenCount(usedTokens) : PENDING_VALUE}
+            valueClassName={usedTokens > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground'}
+            detail=""
+          />
         </ComposerMenuSurface>,
         document.body,
       )}
@@ -240,11 +248,11 @@ function TokenUsageMenu({ usedTokens, totalTokens, onShowDetails, planUsage }: T
 }
 
 /**
- * Rendered by chat's ChatComposer to show the session's context-window usage
- * and open the detailed token breakdown on click — directly on desktop, or
- * through a usage popover on phones.
+ * Rendered by chat's ChatComposer: for Claude a usage popover (context, plan
+ * limits, token breakdown); for other providers the token count, opening the
+ * breakdown dialog.
  */
-function TokenUsageSummary({ usage, onClick, layout = 'button', planUsage = null }: TokenUsageSummaryProps) {
+function TokenUsageSummary({ usage, onClick, layout = 'button', planUsage = null, menuAlign = 'right' }: TokenUsageSummaryProps) {
   const { t } = useTranslation();
   const breakdown =
     usage?.breakdown && typeof usage.breakdown === 'object'
@@ -259,8 +267,10 @@ function TokenUsageSummary({ usage, onClick, layout = 'button', planUsage = null
       <TokenUsageMenu
         usedTokens={usedTokens}
         totalTokens={readUsageNumber(usage?.total)}
-        onShowDetails={onClick}
+        inputTokens={inputTokens}
+        outputTokens={outputTokens}
         planUsage={planUsage}
+        align={menuAlign}
       />
     );
   }

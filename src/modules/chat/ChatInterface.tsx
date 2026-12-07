@@ -195,7 +195,7 @@ function ChatInterface({
     currentSessionId,
   });
 
-  // Phones export from the composer's tools menu (desktop keeps the button above the transcript).
+  // The conversation is exported from the composer's tools menu.
   const transcriptExport = useTranscriptExport({
     messages: chatMessages,
     sessionTitle: selectedSession?.summary || selectedSession?.title,
@@ -573,7 +573,6 @@ function ChatInterface({
               // a live stream writing into it is not recoverable.
               onEditMessage={supportsMessageEditing && !isProcessing ? beginEditMessage : undefined}
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
-              onLoadFullTranscript={loadFullTranscript}
             />
           </TranscriptSessionContext.Provider>
         </MarkdownWorkspaceContext.Provider>
@@ -619,6 +618,8 @@ function ChatInterface({
           planUsage={planUsage}
           onExportTranscript={transcriptExport.canExport ? handleExportTranscript : undefined}
           exportingFormat={transcriptExport.busyFormat}
+          includeSideQuestionsInExport={transcriptExport.includeSideQuestions}
+          onIncludeSideQuestionsInExportChange={transcriptExport.setIncludeSideQuestions}
           isEditingSentMessage={Boolean(editingAnchorId)}
           onCancelEditMessage={cancelEditMessage}
           scheduledMessages={scheduledMessages}

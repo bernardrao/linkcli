@@ -239,7 +239,10 @@
       "fiveHour": "5-hour limit",
       "sevenDay": "7-day limit",
       "resetsAt": "resets {{time}}",
-      "elapsed": "{{percent}}% elapsed"
+      "elapsed": "{{percent}}% elapsed",
+      "inputTokens": "Input",
+      "outputTokens": "Output",
+      "totalTokens": "Total"
     }
   },
   "providerSelection": {

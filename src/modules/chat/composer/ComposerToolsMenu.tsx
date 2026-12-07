@@ -27,14 +27,16 @@ type ComposerToolsMenuProps = {
   onExportTranscript?: (format: TranscriptExportFormat) => void;
   /** The format still being built, shown with a spinner. */
   exportingFormat?: TranscriptExportFormat | null;
+  /** Whether the export keeps side-question asides (off by default). */
+  includeSideQuestions?: boolean;
+  onIncludeSideQuestionsChange?: (include: boolean) => void;
   className?: string;
 };
 
 /**
- * Rendered by chat's ChatComposer on phones, where the less frequent footer
- * tools (commands, clear context, clear input, and the transcript export that
- * desktop shows above the transcript) collapse into this one popover so the
- * footer fits on a single row. Attaching files stays a separate button.
+ * Rendered by chat's ChatComposer (phones and desktop): the less frequent
+ * footer tools — commands, clear context, clear input and the transcript
+ * export — in one popover. Attaching files stays a separate button.
  */
 function ComposerToolsMenu({
   onClearContext,
@@ -44,6 +46,8 @@ function ComposerToolsMenu({
   onClearInput,
   onExportTranscript,
   exportingFormat = null,
+  includeSideQuestions = false,
+  onIncludeSideQuestionsChange,
   className,
 }: ComposerToolsMenuProps) {
   const { t } = useTranslation('chat');
@@ -117,6 +121,20 @@ function ComposerToolsMenu({
             <>
               <ComposerMenuSeparator />
               <ComposerMenuHeading>{t('export.heading')}</ComposerMenuHeading>
+              {onIncludeSideQuestionsChange && (
+                // Side-question asides are not part of the session, so the file
+                // leaves them out unless this is on. A checkbox, not a menu row,
+                // so toggling it keeps the menu open.
+                <label className="flex cursor-pointer select-none items-center gap-2 px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-primary"
+                    checked={includeSideQuestions}
+                    onChange={(event) => onIncludeSideQuestionsChange(event.target.checked)}
+                  />
+                  {t('export.includeSideQuestions')}
+                </label>
+              )}
               {TRANSCRIPT_EXPORT_FORMATS.map((format) => {
                 const FormatIcon = format.icon;
                 return (

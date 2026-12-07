@@ -300,7 +300,10 @@
       "fiveHour": "5 小時限額",
       "sevenDay": "7 天限額",
       "resetsAt": "{{time}} 重置",
-      "elapsed": "已過 {{percent}}%"
+      "elapsed": "已過 {{percent}}%",
+      "inputTokens": "輸入",
+      "outputTokens": "輸出",
+      "totalTokens": "合計"
     }
   },
   "export": {

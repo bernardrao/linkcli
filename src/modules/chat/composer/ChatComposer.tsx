@@ -10,7 +10,7 @@ import type {
   RefObject,
   TouchEvent,
 } from 'react';
-import { EraserIcon, PaperclipIcon, MessageSquareIcon, XIcon, Loader2, PencilIcon } from 'lucide-react';
+import { PaperclipIcon, Loader2, PencilIcon } from 'lucide-react';
 
 import { useVoiceInput } from '@/modules/chat/hooks/useVoiceInput';
 import { useVoiceAvailable } from '@/modules/chat/hooks/useVoiceAvailable';
@@ -88,10 +88,13 @@ type ChatComposerProps = {
   showUsageMenu?: boolean;
   /** The account's Claude 5h / 7d plan usage, listed in the usage popover; null until a Claude turn reports it. */
   planUsage?: ClaudePlanUsage | null;
-  /** Downloads the conversation from the phone tools menu; absent while there is nothing to export. */
+  /** Downloads the conversation from the tools menu; absent while there is nothing to export. */
   onExportTranscript?: (format: TranscriptExportFormat) => void;
-  /** The export format still being built, shown with a spinner in the phone tools menu. */
+  /** The export format still being built, shown with a spinner in the tools menu. */
   exportingFormat?: TranscriptExportFormat | null;
+  /** Whether the export keeps side-question asides; toggled from the tools menu. */
+  includeSideQuestionsInExport?: boolean;
+  onIncludeSideQuestionsInExportChange?: (include: boolean) => void;
   slashCommandsCount: number;
   onToggleCommandMenu: () => void;
   hasInput: boolean;
@@ -184,6 +187,8 @@ export default function ChatComposer({
   planUsage = null,
   onExportTranscript,
   exportingFormat = null,
+  includeSideQuestionsInExport = false,
+  onIncludeSideQuestionsInExportChange,
   onShowTokenUsage,
   slashCommandsCount,
   onToggleCommandMenu,
@@ -406,7 +411,9 @@ export default function ChatComposer({
           how much context is left, so the token usage stays reachable below it. */}
       {hasQuestionPanel && (
         <div className="mx-auto flex chat-content-width justify-end">
-          <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+          {showUsageMenu
+            ? <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} />
+            : <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />}
         </div>
       )}
 
@@ -526,10 +533,8 @@ export default function ChatComposer({
 
         <PromptInputFooter className="flex-wrap gap-y-1">
           <PromptInputTools className="min-w-0">
-            {/* Phones: the tool buttons collapse into one popover so the footer
-                fits on a single row. md matches useDeviceSettings' 768px cut-off. */}
+            {/* The less frequent tools share one popover on every screen size. */}
             <ComposerToolsMenu
-              className="md:hidden"
               onClearContext={onClearContext}
               isClearContextDisabled={isLoading}
               onToggleCommandMenu={onToggleCommandMenu}
@@ -537,6 +542,8 @@ export default function ChatComposer({
               onClearInput={hasInput ? onClearInput : undefined}
               onExportTranscript={onExportTranscript}
               exportingFormat={exportingFormat}
+              includeSideQuestions={includeSideQuestionsInExport}
+              onIncludeSideQuestionsChange={onIncludeSideQuestionsInExportChange}
             />
 
             {/* Attaching is frequent enough to keep its own button on phones too. */}
@@ -555,49 +562,11 @@ export default function ChatComposer({
             {showUsageMenu ? (
               // Phones show the usage menu in the status row above the input instead.
               <div className="hidden md:contents">
-                <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+                <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} menuAlign="left" />
               </div>
             ) : (
               <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
             )}
-
-            <div className="hidden md:contents">
-              {onClearContext && (
-                <PromptInputButton
-                  tooltip={{ content: t('misc.clearContext') }}
-                  onClick={onClearContext}
-                  // A running turn is still writing to the context being cleared.
-                  disabled={isLoading}
-                  aria-label={t('misc.clearContext')}
-                >
-                  <EraserIcon />
-                </PromptInputButton>
-              )}
-
-              <PromptInputButton
-                tooltip={{ content: t('input.showAllCommands') }}
-                onClick={onToggleCommandMenu}
-                className="relative"
-              >
-                <MessageSquareIcon />
-                {slashCommandsCount > 0 && (
-                  <span
-                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground"
-                  >
-                    {slashCommandsCount}
-                  </span>
-                )}
-              </PromptInputButton>
-
-              {hasInput && (
-                <PromptInputButton
-                  tooltip={{ content: t('input.clearInput', { defaultValue: 'Clear input' }) }}
-                  onClick={onClearInput}
-                >
-                  <XIcon />
-                </PromptInputButton>
-              )}
-            </div>
 
           </PromptInputTools>
 
