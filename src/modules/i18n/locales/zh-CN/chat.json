@@ -337,14 +337,13 @@
     "usage": {
       "heading": "用量",
       "context": "上下文",
-      "details": "Token 明细",
+      "details": "上下文明细",
       "fiveHour": "5 小时限额",
       "sevenDay": "7 天限额",
       "resetsAt": "{{time}} 重置",
       "elapsed": "已过 {{percent}}%",
       "inputTokens": "输入",
-      "outputTokens": "输出",
-      "totalTokens": "合计"
+      "outputTokens": "输出"
     }
   },
   "export": {

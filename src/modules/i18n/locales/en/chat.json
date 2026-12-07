@@ -235,14 +235,13 @@
     "usage": {
       "heading": "Usage",
       "context": "Context",
-      "details": "Token breakdown",
+      "details": "Context Detail",
       "fiveHour": "5-hour limit",
       "sevenDay": "7-day limit",
       "resetsAt": "resets {{time}}",
       "elapsed": "{{percent}}% elapsed",
       "inputTokens": "Input",
-      "outputTokens": "Output",
-      "totalTokens": "Total"
+      "outputTokens": "Output"
     }
   },
   "providerSelection": {

@@ -14,7 +14,7 @@ type TokenUsageSummaryProps = {
   /**
    * `button` shows the token count and opens the breakdown directly; `menu`
    * (Claude, on phones and desktop) shows the 5-hour plan window and opens a
-   * popover listing context, plan limits and the token breakdown.
+   * popover listing plan limits and the context detail.
    */
   layout?: 'button' | 'menu';
   /** The account's Claude 5h / 7d plan usage, listed under the context row in the `menu` layout. */
@@ -81,19 +81,50 @@ const getPlanUsageToneClass = (utilization: number, elapsedPercent: number | nul
   return 'text-green-600 dark:text-green-400';
 };
 
+// Bar fills matching the tone classes above.
+const getToneBarClass = (toneClass: string) => {
+  if (toneClass.includes('red')) return 'bg-red-500';
+  if (toneClass.includes('orange')) return 'bg-orange-500';
+  if (toneClass.includes('green')) return 'bg-green-500';
+  return 'bg-muted-foreground/40';
+};
+
 type UsageRowProps = {
   label: string;
   value: string;
   valueClassName: string;
   detail: string;
+  /** 0-100: draws a bar under the row, filled to this share. */
+  percent?: number | null;
+  /** 0-100: a tick on the bar for how much of the window has passed, so usage can be read against the clock. */
+  markerPercent?: number | null;
 };
 
-function UsageRow({ label, value, valueClassName, detail }: UsageRowProps) {
+function UsageRow({ label, value, valueClassName, detail, percent, markerPercent }: UsageRowProps) {
+  const hasBar = percent !== undefined;
   return (
-    <div className="flex items-baseline gap-3 px-2.5 py-1.5 text-sm">
-      <span className="min-w-0 flex-1 text-foreground/90">{label}</span>
-      <span className={cn('font-medium tabular-nums', valueClassName)}>{value}</span>
-      <span className="min-w-16 text-right text-xs tabular-nums text-muted-foreground">{detail}</span>
+    <div className={cn('px-2.5 text-sm', hasBar ? 'pb-2 pt-1.5' : 'py-1')}>
+      <div className="flex items-baseline gap-3">
+        <span className="min-w-0 flex-1 text-foreground/90">{label}</span>
+        <span className={cn('font-medium tabular-nums', valueClassName)}>{value}</span>
+        <span className="min-w-[4.5rem] text-right text-xs tabular-nums text-muted-foreground">{detail}</span>
+      </div>
+      {hasBar && (
+        <div className="relative mt-1.5 h-1 rounded-full bg-muted">
+          {percent !== null && (
+            <div
+              className={cn('absolute inset-y-0 left-0 rounded-full', getToneBarClass(valueClassName))}
+              style={{ width: `${Math.max(0, Math.min(100, percent))}%` }}
+            />
+          )}
+          {markerPercent !== null && markerPercent !== undefined && (
+            <div
+              className="absolute -top-0.5 h-2 w-0.5 -translate-x-1/2 rounded-full bg-foreground/50"
+              style={{ left: `${markerPercent}%` }}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -171,30 +202,24 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
 
       {isOpen && anchor && createPortal(
         <ComposerMenuSurface anchor={anchor} menuRef={menuRef} ariaLabel={ariaLabel}>
+          {/* Plan limits first, matching the trigger; the bars mark how much of each window has passed. */}
           <ComposerMenuHeading>{t('composer.usage.heading', { defaultValue: 'Usage' })}</ComposerMenuHeading>
-          <UsageRow
-            label={t('composer.usage.context', { defaultValue: 'Context' })}
-            value={contextValue}
-            valueClassName={contextToneClass}
-            detail={isContextPending
-              ? (usedTokens > 0 ? formatTokenCount(usedTokens) : '')
-              : `${formatTokenCount(usedTokens)} / ${formatTokenCount(totalTokens)}`}
-          />
           {/* Until the first Claude turn reports the plan usage, both rows wait. */}
           {!planUsage && (
             <>
-              <UsageRow label={t('composer.usage.fiveHour', { defaultValue: '5-hour limit' })} value={PENDING_VALUE} valueClassName="text-muted-foreground" detail="" />
-              <UsageRow label={t('composer.usage.sevenDay', { defaultValue: '7-day limit' })} value={PENDING_VALUE} valueClassName="text-muted-foreground" detail="" />
+              <UsageRow label={t('composer.usage.fiveHour', { defaultValue: '5-hour limit' })} value={PENDING_VALUE} valueClassName="text-muted-foreground" detail="" percent={null} />
+              <UsageRow label={t('composer.usage.sevenDay', { defaultValue: '7-day limit' })} value={PENDING_VALUE} valueClassName="text-muted-foreground" detail="" percent={null} />
             </>
           )}
           {planUsage?.fiveHour && (() => {
             const window = planUsage.fiveHour;
             const resetsAt = window.resetsAt ? new Date(window.resetsAt) : null;
+            const elapsedPercent = getWindowElapsedPercent(window, FIVE_HOUR_WINDOW_MS, openedAt);
             return (
               <UsageRow
                 label={t('composer.usage.fiveHour', { defaultValue: '5-hour limit' })}
                 value={`${Math.round(window.utilization)}%`}
-                valueClassName={getPlanUsageToneClass(window.utilization, getWindowElapsedPercent(window, FIVE_HOUR_WINDOW_MS, openedAt))}
+                valueClassName={getPlanUsageToneClass(window.utilization, elapsedPercent)}
                 // The 5-hour window is short enough that its reset time reads better than a share.
                 detail={resetsAt && !Number.isNaN(resetsAt.getTime())
                   ? t('composer.usage.resetsAt', {
@@ -202,6 +227,8 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
                     time: resetsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
                   })
                   : ''}
+                percent={window.utilization}
+                markerPercent={elapsedPercent}
               />
             );
           })()}
@@ -216,12 +243,23 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
                 detail={elapsedPercent === null
                   ? ''
                   : t('composer.usage.elapsed', { defaultValue: '{{percent}}% elapsed', percent: Math.round(elapsedPercent) })}
+                percent={window.utilization}
+                markerPercent={elapsedPercent}
               />
             );
           })()}
-          {/* The token breakdown is listed in place rather than one click away. */}
+          {/* The context window and what filled it, listed in place rather than one click away. */}
           <ComposerMenuSeparator />
-          <ComposerMenuHeading>{t('composer.usage.details', { defaultValue: 'Token breakdown' })}</ComposerMenuHeading>
+          <ComposerMenuHeading>{t('composer.usage.details', { defaultValue: 'Context Detail' })}</ComposerMenuHeading>
+          <UsageRow
+            label={t('composer.usage.context', { defaultValue: 'Context' })}
+            value={contextValue}
+            valueClassName={contextToneClass}
+            detail={isContextPending
+              ? (usedTokens > 0 ? formatTokenCount(usedTokens) : '')
+              : `${formatTokenCount(usedTokens)} / ${formatTokenCount(totalTokens)}`}
+            percent={contextPercent}
+          />
           <UsageRow
             label={t('composer.usage.inputTokens', { defaultValue: 'Input' })}
             value={inputTokens > 0 ? formatTokenCount(inputTokens) : PENDING_VALUE}
@@ -234,12 +272,6 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
             valueClassName={outputTokens > 0 ? 'text-foreground' : 'text-muted-foreground'}
             detail=""
           />
-          <UsageRow
-            label={t('composer.usage.totalTokens', { defaultValue: 'Total' })}
-            value={usedTokens > 0 ? formatTokenCount(usedTokens) : PENDING_VALUE}
-            valueClassName={usedTokens > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground'}
-            detail=""
-          />
         </ComposerMenuSurface>,
         document.body,
       )}
@@ -249,7 +281,7 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
 
 /**
  * Rendered by chat's ChatComposer: for Claude a usage popover (context, plan
- * limits, token breakdown); for other providers the token count, opening the
+ * limits, context detail); for other providers the token count, opening the
  * breakdown dialog.
  */
 function TokenUsageSummary({ usage, onClick, layout = 'button', planUsage = null, menuAlign = 'right' }: TokenUsageSummaryProps) {
