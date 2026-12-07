@@ -171,7 +171,8 @@ Environment Variables:
   CONTEXT_WINDOW      Fallback context window size (default: 160000)
   HTTPS               false to serve plain HTTP only (same as --http); default true
   HTTPS_HOSTS         Extra host names/IPs for the generated certificate (comma-separated)
-  HTTPS_CERT_FILE     Use your own certificate (PEM) instead of the generated one
+  HTTPS_CERT_FILE     Use your own certificate (full-chain PEM) instead of the generated one;
+                      renewals are picked up within an hour
   HTTPS_KEY_FILE      Private key (PEM) for HTTPS_CERT_FILE
 
 Documentation:

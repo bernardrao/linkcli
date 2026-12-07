@@ -7,8 +7,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import tls from 'node:tls';
 
-import { ensureHttpsCredentials, isHttpsEnabled, isServerCertificateCurrent } from '../https-certificate.service.js';
+import { ensureHttpsCredentials, isHttpsEnabled, isServerCertificateCurrent, watchHttpsCredentials } from '../https-certificate.service.js';
 import { createDualProtocolListener } from '../https-listener.service.js';
 
 test('HTTPS is on unless HTTPS is set to false, 0, no or off', () => {
@@ -142,4 +143,66 @@ test('serves HTTPS and loopback HTTP on one port, and upgrades WebSocket-style r
       listener.close();
     }
   });
+});
+
+/** The SHA-256 fingerprint of the certificate a fresh TLS connection to the port is served. */
+function servedFingerprint(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = tls.connect({ host: '127.0.0.1', port, servername: 'localhost', rejectUnauthorized: false }, () => {
+      resolve(socket.getPeerCertificate().fingerprint256);
+      socket.end();
+    });
+    socket.on('error', reject);
+  });
+}
+
+const fingerprintOf = (pem: string) => new X509Certificate(pem).fingerprint256;
+
+async function waitFor(check: () => Promise<boolean>, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+test('picks up a renewed HTTPS_CERT_FILE/HTTPS_KEY_FILE without a restart, and ignores a mismatched pair', async () => {
+  // Two unrelated certificates stand in for "before" and "after" an acme renewal.
+  const first = await withCertificateDirectory(() => ensureHttpsCredentials());
+  const renewed = await withCertificateDirectory(() => ensureHttpsCredentials());
+
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cloudcli-acme-'));
+  const certFile = path.join(directory, 'fullchain.pem');
+  const keyFile = path.join(directory, 'key.pem');
+  fs.writeFileSync(certFile, first.cert);
+  fs.writeFileSync(keyFile, first.key);
+  const previous = { cert: process.env.HTTPS_CERT_FILE, key: process.env.HTTPS_KEY_FILE };
+  process.env.HTTPS_CERT_FILE = certFile;
+  process.env.HTTPS_KEY_FILE = keyFile;
+
+  const credentials = await ensureHttpsCredentials();
+  assert.equal(credentials.caCertPath, null);
+  const listener = createDualProtocolListener(http.createServer((_req, res) => res.end('ok')), credentials);
+  await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
+  const { port } = listener.address() as AddressInfo;
+  const stop = watchHttpsCredentials(credentials, listener.setCredentials, 20);
+
+  try {
+    assert.equal(await servedFingerprint(port), fingerprintOf(first.cert));
+
+    fs.writeFileSync(certFile, renewed.cert);
+    fs.writeFileSync(keyFile, renewed.key);
+    await waitFor(async () => (await servedFingerprint(port)) === fingerprintOf(renewed.cert));
+
+    // A renewal caught half-written: the new certificate with the old key.
+    fs.writeFileSync(certFile, first.cert);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(await servedFingerprint(port), fingerprintOf(renewed.cert));
+  } finally {
+    stop();
+    listener.close();
+    if (previous.cert === undefined) delete process.env.HTTPS_CERT_FILE; else process.env.HTTPS_CERT_FILE = previous.cert;
+    if (previous.key === undefined) delete process.env.HTTPS_KEY_FILE; else process.env.HTTPS_KEY_FILE = previous.key;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });

@@ -102,7 +102,7 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 | `HOST` | 监听地址；`127.0.0.1` 只允许本机访问 | `0.0.0.0` |
 | `HTTPS` | `false` 时只用 HTTP（同 `--http`） | `true` |
 | `HTTPS_HOSTS` | 证书额外包含的域名或 IP，逗号分隔 | 自动包含本机名和所有网卡 IP |
-| `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书 | — |
+| `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书（见下） | — |
 | `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
 | `DATABASE_PATH` | 账号数据库位置 | `~/.cloudcli/auth.db` |
 
@@ -114,7 +114,29 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 - **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书。
 - **电脑**：导入系统或浏览器的「受信任的根证书颁发机构」。
 
-`ca.key` 是 CA 私钥，不要外传。机器换了 IP 后重启服务，服务器证书会自动重新签发，CA 不变，设备不用重新导入。
+`ca.key` 是 CA 私钥，不要外传。机器换了 IP 后，服务器证书会自动重新签发（一小时内生效，不用重启），CA 不变，设备不用重新导入。
+
+### 用自己的证书（acme.sh、certbot 等）
+
+有自己域名的证书时，设备不用导入任何东西。在 `/etc/default/cloudcli` 或 `~/.cloudcli/.env` 里写：
+
+```bash
+HTTPS_CERT_FILE=/home/me/.cloudcli/tls/fullchain.pem   # 要带中间证书的 fullchain
+HTTPS_KEY_FILE=/home/me/.cloudcli/tls/privkey.pem
+```
+
+- 两个文件要让运行服务的那个用户能读。
+- 证书续期后（包括从别的机器同步过来），服务一小时内自动换上新证书，不用重启；文件只写了一半、证书和私钥对不上时会继续用旧的，日志里有警告。
+- 访问时要用证书上的域名（`https://cloudcli.example.com:3001`），并让这个域名在局域网里解析到这台机器（路由器 DNS 或 hosts）；直接用 IP 访问会提示证书不匹配。
+- 用自己的证书时，`/cloudcli-ca.crt` 不再提供下载。
+
+acme.sh 在别的机器上签发时，可以用它的 `--install-cert` 加 `--reloadcmd` 把新证书拷过来，比如：
+
+```bash
+acme.sh --install-cert -d cloudcli.example.com \
+  --fullchain-file /tmp/fullchain.pem --key-file /tmp/privkey.pem \
+  --reloadcmd "scp /tmp/fullchain.pem /tmp/privkey.pem me@这台机器:~/.cloudcli/tls/"
+```
 
 ## 使用提示
 

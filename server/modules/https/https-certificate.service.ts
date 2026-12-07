@@ -191,6 +191,44 @@ export async function ensureHttpsCredentials(): Promise<HttpsCredentials> {
   };
 }
 
+// acme clients renew a month or more before expiry, so an hourly look is plenty.
+const CREDENTIALS_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Re-reads the credentials every hour and hands changed ones to `apply`: a
+ * renewed HTTPS_CERT_FILE/HTTPS_KEY_FILE (e.g. from acme.sh or certbot), or a
+ * generated server certificate reissued near expiry or after an address change.
+ * A failed read or a pair that does not match (a renewal caught half-written)
+ * keeps the current certificate and is retried next time. Returns a stop function.
+ */
+export function watchHttpsCredentials(
+  current: HttpsCredentials,
+  apply: (credentials: HttpsCredentials) => void,
+  intervalMs = CREDENTIALS_CHECK_INTERVAL_MS,
+): () => void {
+  let served = current;
+  let checking = false;
+  const timer = setInterval(() => {
+    if (checking) return;
+    checking = true;
+    void ensureHttpsCredentials()
+      .then((next) => {
+        if (next.cert === served.cert && next.key === served.key) return;
+        apply(next);
+        served = next;
+        console.log('[INFO] HTTPS certificate reloaded');
+      })
+      .catch((error: unknown) => {
+        console.warn('[WARN] HTTPS certificate not reloaded, keeping the current one:', error instanceof Error ? error.message : error);
+      })
+      .finally(() => {
+        checking = false;
+      });
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 /**
  * HTTPS is on unless HTTPS=false (or 0/no/off) in the environment, set directly,
  * in .env, or by `cloudcli --http`. Loopback plain HTTP keeps working either way

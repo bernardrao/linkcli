@@ -15,6 +15,11 @@
 #HTTPS=false
 # Extra host names/IPs the certificate should cover (comma-separated).
 #HTTPS_HOSTS=myhost.lan,192.168.1.10
+# Or serve your own certificate (e.g. from acme.sh / certbot) instead of the
+# generated one. Use the full chain, and make both files readable by the
+# service user. Renewed files are picked up within an hour, no restart needed.
+#HTTPS_CERT_FILE=/home/me/.cloudcli/tls/fullchain.pem
+#HTTPS_KEY_FILE=/home/me/.cloudcli/tls/privkey.pem
 
 # Full path to the claude CLI, if it is not found automatically.
 #CLAUDE_CLI_PATH=/home/me/.local/bin/claude

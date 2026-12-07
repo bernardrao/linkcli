@@ -78,11 +78,19 @@ function createHttpsRedirectServer(): http.Server {
  * `httpServer` keeps every request and WebSocket upgrade handler; only listen()
  * moves to the returned server.
  */
-export function createDualProtocolListener(httpServer: http.Server, credentials: HttpsCredentials): net.Server {
-  const secureContext = tls.createSecureContext({ key: credentials.key, cert: credentials.cert });
+export type DualProtocolListener = net.Server & {
+  /**
+   * Serves a new key/certificate to connections from now on (open ones keep
+   * theirs). Throws, keeping the current pair, when the two do not match.
+   */
+  setCredentials: (credentials: HttpsCredentials) => void;
+};
+
+export function createDualProtocolListener(httpServer: http.Server, credentials: HttpsCredentials): DualProtocolListener {
+  let secureContext = tls.createSecureContext({ key: credentials.key, cert: credentials.cert });
   const redirectServer = createHttpsRedirectServer();
 
-  return net.createServer((socket) => {
+  const listener = net.createServer((socket) => {
     socket.on('error', () => socket.destroy());
     socket.setTimeout(FIRST_BYTE_TIMEOUT_MS, () => socket.destroy());
 
@@ -112,5 +120,10 @@ export function createDualProtocolListener(httpServer: http.Server, credentials:
 
       socket.resume();
     });
-  });
+  }) as DualProtocolListener;
+
+  listener.setCredentials = (next) => {
+    secureContext = tls.createSecureContext({ key: next.key, cert: next.cert });
+  };
+  return listener;
 }

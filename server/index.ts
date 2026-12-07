@@ -21,7 +21,7 @@ import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/inde
 import { getConnectableHost } from '../shared/networkHosts.js';
 
 import { createGitModule } from './modules/git/index.js';
-import { createDualProtocolListener, createHttpsRoutes, ensureHttpsCredentials, isHttpsEnabled } from './modules/https/index.js';
+import { createDualProtocolListener, createHttpsRoutes, ensureHttpsCredentials, isHttpsEnabled, watchHttpsCredentials } from './modules/https/index.js';
 import {
     authenticateToken,
     authenticateWebSocket,
@@ -389,6 +389,10 @@ async function startServer() {
         // moves listen() to a listener that accepts HTTPS and loopback HTTP on one port.
         const httpsCredentials = HTTPS_ENABLED ? await ensureHttpsCredentials() : null;
         const listener = httpsCredentials ? createDualProtocolListener(server, httpsCredentials) : server;
+        if (httpsCredentials && 'setCredentials' in listener) {
+            // Picks up renewed certificates without a restart.
+            watchHttpsCredentials(httpsCredentials, listener.setCredentials);
+        }
 
         listener.listen(SERVER_PORT, HOST, async () => {
             const appInstallPath = APP_ROOT;
