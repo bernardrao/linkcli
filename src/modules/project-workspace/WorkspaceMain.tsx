@@ -149,7 +149,6 @@ function WorkspaceMain({
       <WorkspaceHeader
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        selectedProject={selectedProject}
         selectedSession={selectedSession}
         shouldShowTasksTab={shouldShowTasksTab}
         shouldShowBrowserTab={shouldShowBrowserTab}

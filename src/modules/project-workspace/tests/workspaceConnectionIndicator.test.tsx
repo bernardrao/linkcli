@@ -4,7 +4,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
-import type { AppTab, Project } from '@/shared/types';
+import type { AppTab } from '@/shared/types';
 
 /**
  * Issue #582: a dropped chat socket changed nothing on screen, so the user kept
@@ -64,22 +64,11 @@ class FakeWebSocket {
 const { WebSocketProvider } = await import('@/shared/context/WebSocketContext');
 const { default: WorkspaceHeader } = await import('@/modules/project-workspace/WorkspaceHeader');
 
-const PROJECT: Project = {
-  projectId: 'project-1',
-  path: '/repo',
-  fullPath: '/repo',
-  displayName: 'repo',
-  isStarred: false,
-  sessions: [],
-  sessionMeta: { hasMore: false, total: 0 },
-};
-
 const header = (activeTab: AppTab) => (
   <WebSocketProvider>
     <WorkspaceHeader
       activeTab={activeTab}
       setActiveTab={() => undefined}
-      selectedProject={PROJECT}
       selectedSession={null}
       shouldShowTasksTab={false}
       shouldShowBrowserTab={false}

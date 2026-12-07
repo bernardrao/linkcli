@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { AppTab, Project, ProjectSession } from '@/shared/types';
+import type { AppTab, ProjectSession } from '@/shared/types';
 import { cn } from '@/shared/utils';
+import { usePaletteOps } from '@/modules/command-palette';
 import MobileMenuButton from '@/modules/project-workspace/MobileMenuButton';
 import WorkspaceConnectionStatus from '@/modules/project-workspace/WorkspaceConnectionStatus';
 import WorkspaceTabs from '@/modules/project-workspace/WorkspaceTabs';
@@ -12,7 +13,6 @@ import WorkspaceTitle from '@/modules/project-workspace/WorkspaceTitle';
 type WorkspaceHeaderProps = {
   activeTab: AppTab;
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
-  selectedProject: Project;
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   shouldShowBrowserTab: boolean;
@@ -22,11 +22,14 @@ type WorkspaceHeaderProps = {
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
 
-/** Rendered by WorkspaceMain to show the workspace title and chat connection status alongside the tabs: a scrollable bar on desktop, a dropdown on mobile. */
+/**
+ * Rendered by WorkspaceMain to show the workspace title and chat connection status alongside the tabs:
+ * a scrollable bar on desktop, a dropdown on mobile. On desktop it also holds the quick settings button
+ * (phones open quick settings from the sidebar menu).
+ */
 export default function WorkspaceHeader({
   activeTab,
   setActiveTab,
-  selectedProject,
   selectedSession,
   shouldShowTasksTab,
   shouldShowBrowserTab,
@@ -35,6 +38,7 @@ export default function WorkspaceHeader({
   onRenameSession,
 }: WorkspaceHeaderProps) {
   const { t } = useTranslation();
+  const paletteOps = usePaletteOps();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -107,11 +111,9 @@ export default function WorkspaceHeader({
           <MobileMenuButton onMenuClick={onMenuClick} />
           <WorkspaceTitle
             activeTab={activeTab}
-            selectedProject={selectedProject}
             selectedSession={selectedSession}
             shouldShowTasksTab={shouldShowTasksTab}
             onRenameSession={onRenameSession}
-            compact
           />
           <WorkspaceConnectionStatus />
           <WorkspaceTabs
@@ -132,7 +134,6 @@ export default function WorkspaceHeader({
         <div className="flex min-w-0 items-center gap-2 sm:max-w-[min(34%,24rem)] sm:flex-[1_1_18rem]">
           <WorkspaceTitle
             activeTab={activeTab}
-            selectedProject={selectedProject}
             selectedSession={selectedSession}
             shouldShowTasksTab={shouldShowTasksTab}
             onRenameSession={onRenameSession}
@@ -186,6 +187,16 @@ export default function WorkspaceHeader({
             )}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => paletteOps.toggleQuickSettings()}
+          title={t('sidebar:actions.quickSettings')}
+          aria-label={t('sidebar:actions.quickSettings')}
+          className="hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60 sm:flex"
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+        </button>
       </div>
     </header>
   );

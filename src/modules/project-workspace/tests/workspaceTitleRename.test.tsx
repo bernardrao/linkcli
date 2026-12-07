@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, test, vi } from 'vitest';
 
-import type { Project, ProjectSession } from '@/shared/types';
+import type { ProjectSession } from '@/shared/types';
 
 /**
  * The chat header's session title can be renamed in place: double-click opens
@@ -32,16 +32,6 @@ vi.mock('@/shared/ui', () => ({
 
 const { default: WorkspaceTitle } = await import('@/modules/project-workspace/WorkspaceTitle');
 
-const project: Project = {
-  projectId: 'project-1',
-  path: '/repo',
-  fullPath: '/repo',
-  displayName: 'repo',
-  isStarred: false,
-  sessions: [],
-  sessionMeta: { hasMore: false, total: 0 },
-};
-
 const session: ProjectSession = {
   id: 'session-1',
   summary: 'Original title',
@@ -54,7 +44,6 @@ const onRenameSession = vi.fn<(sessionId: string, summary: string) => Promise<bo
 const renderTitle = (overrides: { selectedSession?: ProjectSession | null; activeTab?: 'chat' | 'files' } = {}) => render(
   <WorkspaceTitle
     activeTab={overrides.activeTab ?? 'chat'}
-    selectedProject={project}
     selectedSession={overrides.selectedSession === undefined ? session : overrides.selectedSession}
     shouldShowTasksTab={false}
     onRenameSession={onRenameSession}

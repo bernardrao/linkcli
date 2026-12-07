@@ -1,20 +1,16 @@
 import { useTranslation } from 'react-i18next';
 
-import { LLMProviderLogo } from '@/shared/ui';
-import type { AppTab, Project, ProjectSession } from '@/shared/types';
+import type { AppTab, ProjectSession } from '@/shared/types';
 import { usePlugins } from '@/modules/plugins';
 import { getSessionTitle } from '@/shared/utils';
 import { useSessionTitleRename } from '@/modules/project-workspace/hooks/useSessionTitleRename';
 
 type WorkspaceTitleProps = {
   activeTab: AppTab;
-  selectedProject: Project;
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
-  /** Phones: title only, without the provider logo or the project name line, to keep the header one short row. */
-  compact?: boolean;
 };
 
 function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: string) => string, pluginDisplayName?: string) {
@@ -43,16 +39,14 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
 
 /**
  * Rendered by WorkspaceHeader to label the workspace with the active session or
- * tab name. On the chat tab the session title can be double-clicked to rename
+ * tab name — the title alone, without a provider logo or project name line. On the chat tab the session title can be double-clicked to rename
  * the session in place, as a second way in beside the sidebar's rename.
  */
 export default function WorkspaceTitle({
   activeTab,
-  selectedProject,
   selectedSession,
   shouldShowTasksTab,
   onRenameSession,
-  compact = false,
 }: WorkspaceTitleProps) {
   const { t } = useTranslation();
   const { plugins } = usePlugins();
@@ -61,10 +55,6 @@ export default function WorkspaceTitle({
     ? plugins.find((p) => p.name === activeTab.replace('plugin:', ''))?.displayName
     : undefined;
 
-  const showSessionIcon = !compact && activeTab === 'chat' && Boolean(selectedSession);
-  const projectLine = compact ? null : (
-    <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
-  );
   const showChatNewSession = activeTab === 'chat' && !selectedSession;
   const sessionTitle = selectedSession ? getSessionTitle(selectedSession) : '';
 
@@ -85,12 +75,6 @@ export default function WorkspaceTitle({
 
   return (
     <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-      {showSessionIcon && (
-        <div className="flex h-5 w-5 flex-shrink-0 items-center justify-center">
-          <LLMProviderLogo provider={selectedSession?.__provider} className="h-4 w-4" />
-        </div>
-      )}
-
       <div className="min-w-0 flex-1">
         {activeTab === 'chat' && selectedSession ? (
           <div className="min-w-0">
@@ -119,21 +103,16 @@ export default function WorkspaceTitle({
                 {sessionTitle}
               </h2>
             )}
-            {projectLine}
           </div>
         ) : showChatNewSession ? (
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold leading-tight text-foreground">{t('mainContent.newSession')}</h2>
-            {compact ? null : (
-              <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject.displayName}</div>
-            )}
           </div>
         ) : (
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-foreground">
               {getTabTitle(activeTab, shouldShowTasksTab, t, pluginDisplayName)}
             </h2>
-            {projectLine}
           </div>
         )}
       </div>

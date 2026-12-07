@@ -1,22 +1,20 @@
 import { memo, useCallback, useEffect, useMemo } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
 import { useUiPreferences, useSetUiPreference } from '@/shared/context/UiPreferencesContext';
 import { useTheme } from '@/shared/context/ThemeContext';
-import { useQuickSettingsDrag } from '@/modules/quick-settings-panel/hooks/useQuickSettingsDrag';
 import { useQuickSettingsPanelState } from '@/modules/quick-settings-panel/hooks/useQuickSettingsPanelState';
 import type { PreferenceToggleKey, QuickSettingsPreferences } from '@/shared/types';
 import QuickSettingsContent from '@/modules/quick-settings-panel/QuickSettingsContent';
-import QuickSettingsHandle from '@/modules/quick-settings-panel/QuickSettingsHandle';
 import QuickSettingsPanelHeader from '@/modules/quick-settings-panel/QuickSettingsPanelHeader';
 
 /**
  * Exported as QuickSettingsPanel and rendered by the project-workspace module as
  * its quick settings drawer — an overlay by default, docked into the workspace
- * row when pinned. Desktop opens it from an edge handle; phones have no handle
- * and open it from the sidebar menu through the `openQuickSettings` palette op.
+ * row when pinned. Desktop toggles it from the workspace header
+ * (`toggleQuickSettings` palette op); phones open it from the sidebar menu
+ * (`openQuickSettings`).
  */
 function QuickSettingsPanelView() {
   const { isMobile } = useDeviceSettings({ trackPWA: false });
@@ -29,17 +27,10 @@ function QuickSettingsPanelView() {
     toggle,
     togglePin,
   } = useQuickSettingsPanelState({ canPin });
-  usePaletteOpsRegister({ openQuickSettings: open });
+  usePaletteOpsRegister({ openQuickSettings: open, toggleQuickSettings: toggle });
   const { isDarkMode } = useTheme();
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
-  const {
-    isDragging,
-    handleStyle,
-    startDrag,
-    consumeSuppressedClick,
-  } = useQuickSettingsDrag({ isMobile });
-
   const quickSettingsPreferences = useMemo<QuickSettingsPreferences>(() => ({
     showRawParameters: preferences.showRawParameters,
     showThinking: preferences.showThinking,
@@ -57,19 +48,6 @@ function QuickSettingsPanelView() {
       setPreference(key, value);
     },
     [setPreference],
-  );
-
-  const handleToggleFromHandle = useCallback(
-    (event: ReactMouseEvent<HTMLButtonElement>) => {
-      // A drag releases a click event as well; this guard prevents accidental toggles.
-      if (consumeSuppressedClick()) {
-        event.preventDefault();
-        return;
-      }
-
-      toggle();
-    },
-    [consumeSuppressedClick, toggle],
   );
 
   // Escape dismisses an open overlay. The overlay is the topmost layer, so it
@@ -117,19 +95,7 @@ function QuickSettingsPanelView() {
 
   return (
     <>
-      {/* Phones open the drawer from the sidebar menu; a floating handle would cover the chat. */}
-      {!isMobile && (
-        <QuickSettingsHandle
-          isOpen={isOpen}
-          isDragging={isDragging}
-          style={handleStyle}
-          onClick={handleToggleFromHandle}
-          onMouseDown={startDrag}
-          onTouchStart={startDrag}
-        />
-      )}
-
-      {/* Docked: a layout column while open, gone while collapsed via the handle (the pin is kept). */}
+      {/* Docked: a layout column while open, gone while collapsed from the header button (the pin is kept). */}
       {isPinned ? (
         isOpen && (
           <div className="relative h-full w-64 flex-shrink-0 border-l border-border bg-background">

@@ -10,9 +10,10 @@ export type PaletteOps = {
   openDirectory: (path: string) => void;
   openSettings: (tab?: string) => void;
   refreshProjects: () => Promise<void> | void;
-  // Shows the quick settings drawer (used by the sidebar menu on phones,
-  // where the drawer has no edge handle).
+  // Shows the quick settings drawer (the phone sidebar menu).
   openQuickSettings: () => void;
+  // Opens or closes the quick settings drawer (the desktop header button).
+  toggleQuickSettings: () => void;
 };
 
 type Registry = MutableRefObject<Partial<PaletteOps>>;
@@ -26,6 +27,7 @@ const defaultOps: PaletteOps = {
   openSettings: () => undefined,
   refreshProjects: () => undefined,
   openQuickSettings: () => undefined,
+  toggleQuickSettings: () => undefined,
 };
 
 /** Mounted by the project-workspace module so CommandPalette and the chat, code-editor and sidebar modules share one set of palette operations. */
@@ -45,6 +47,7 @@ export function usePaletteOps(): PaletteOps {
       openSettings: (tab) => (ref?.current.openSettings ?? defaultOps.openSettings)(tab),
       refreshProjects: () => (ref?.current.refreshProjects ?? defaultOps.refreshProjects)(),
       openQuickSettings: () => (ref?.current.openQuickSettings ?? defaultOps.openQuickSettings)(),
+      toggleQuickSettings: () => (ref?.current.toggleQuickSettings ?? defaultOps.toggleQuickSettings)(),
     }),
     [ref],
   );
@@ -59,6 +62,7 @@ export function usePaletteOpsRegister(partial: Partial<PaletteOps>) {
     openSettings,
     refreshProjects,
     openQuickSettings,
+    toggleQuickSettings,
   } = partial;
 
   useEffect(() => {
@@ -74,6 +78,7 @@ export function usePaletteOpsRegister(partial: Partial<PaletteOps>) {
     if (openSettings) registry.openSettings = openSettings;
     if (refreshProjects) registry.refreshProjects = refreshProjects;
     if (openQuickSettings) registry.openQuickSettings = openQuickSettings;
+    if (toggleQuickSettings) registry.toggleQuickSettings = toggleQuickSettings;
     return () => {
       if (openFile && registry.openFile === openFile) registry.openFile = prev.openFile;
       if (openFileInEditor && registry.openFileInEditor === openFileInEditor) registry.openFileInEditor = prev.openFileInEditor;
@@ -81,6 +86,7 @@ export function usePaletteOpsRegister(partial: Partial<PaletteOps>) {
       if (openSettings && registry.openSettings === openSettings) registry.openSettings = prev.openSettings;
       if (refreshProjects && registry.refreshProjects === refreshProjects) registry.refreshProjects = prev.refreshProjects;
       if (openQuickSettings && registry.openQuickSettings === openQuickSettings) registry.openQuickSettings = prev.openQuickSettings;
+      if (toggleQuickSettings && registry.toggleQuickSettings === toggleQuickSettings) registry.toggleQuickSettings = prev.toggleQuickSettings;
     };
-  }, [ref, openFile, openFileInEditor, openDirectory, openSettings, refreshProjects, openQuickSettings]);
+  }, [ref, openFile, openFileInEditor, openDirectory, openSettings, refreshProjects, openQuickSettings, toggleQuickSettings]);
 }
