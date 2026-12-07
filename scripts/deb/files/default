@@ -9,9 +9,10 @@
 # 127.0.0.1 = this machine only.
 #HOST=0.0.0.0
 
-# Serve HTTPS with a certificate from a generated local CA (kept in
-# ~/.cloudcli/tls). Import ~/.cloudcli/tls/ca.crt on each device once.
-#HTTPS=true
+# HTTPS is on by default, with a certificate from a generated local CA (kept
+# in ~/.cloudcli/tls). Import ~/.cloudcli/tls/ca.crt on each device once.
+# Plain HTTP from other machines is redirected to HTTPS. Set false for HTTP only.
+#HTTPS=false
 # Extra host names/IPs the certificate should cover (comma-separated).
 #HTTPS_HOSTS=myhost.lan,192.168.1.10
 

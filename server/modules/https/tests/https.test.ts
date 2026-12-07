@@ -8,8 +8,27 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { ensureHttpsCredentials, isServerCertificateCurrent } from '../https-certificate.service.js';
+import { ensureHttpsCredentials, isHttpsEnabled, isServerCertificateCurrent } from '../https-certificate.service.js';
 import { createDualProtocolListener } from '../https-listener.service.js';
+
+test('HTTPS is on unless HTTPS is set to false, 0, no or off', () => {
+  const previous = process.env.HTTPS;
+  try {
+    delete process.env.HTTPS;
+    assert.equal(isHttpsEnabled(), true);
+    for (const value of ['', 'true', '1', 'yes']) {
+      process.env.HTTPS = value;
+      assert.equal(isHttpsEnabled(), true, value);
+    }
+    for (const value of ['false', 'FALSE', '0', 'no', 'off', ' off ']) {
+      process.env.HTTPS = value;
+      assert.equal(isHttpsEnabled(), false, value);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.HTTPS;
+    else process.env.HTTPS = previous;
+  }
+});
 
 async function withCertificateDirectory<T>(run: (directory: string) => Promise<T>): Promise<T> {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cloudcli-https-'));

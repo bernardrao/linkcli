@@ -39,7 +39,7 @@ CloudCLI 是一个网页界面，后台调用你本机装好并登录过的 `cla
 
 **部署**
 - 默认监听所有网卡（`0.0.0.0`），局域网能直接访问；桌面版默认也开放局域网。
-- 可选 HTTPS：自动生成本地 CA 和服务器证书，局域网设备导入一次 CA 就能用剪贴板、麦克风、安装为 PWA 这些需要安全连接的功能。
+- 默认 HTTPS：自动生成本地 CA 和服务器证书，局域网设备导入一次 CA 就能用剪贴板、麦克风、安装为 PWA 这些需要安全连接的功能。其它机器用 http 访问会被跳转到 https；本机的 http 照常可用。不要 HTTPS 时加 `--http` 或设 `HTTPS=false`。
 - 打成单个可执行文件（内置 Node.js），也可以做成 Ubuntu 的 `.deb` 系统服务。
 - 一个卸载脚本，能把各种方式装的 CloudCLI 清理干净。
 
@@ -55,7 +55,7 @@ CloudCLI 是一个网页界面，后台调用你本机装好并登录过的 `cla
 sudo apt install ./cloudcli-server_<版本>_amd64.deb
 ```
 
-用 `sudo` 安装时，会自动为执行 sudo 的用户启用并启动服务 `cloudcli@<用户名>`，开机自启。浏览器打开 `http://<这台机器的 IP>:3001`，第一次进入时创建账号。
+用 `sudo` 安装时，会自动为执行 sudo 的用户启用并启动服务 `cloudcli@<用户名>`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
 
 服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。要给别的用户开：
 
@@ -77,7 +77,7 @@ sudo systemctl restart cloudcli@$USER    # 改完设置后重启
 
 ```bash
 chmod +x cloudcli-linux-x64
-./cloudcli-linux-x64 start               # 加 --port 3001、--https 等参数
+./cloudcli-linux-x64 start               # 加 --port 3001、--http 等参数
 ```
 
 第一次启动会把程序解压到 `~/.cloudcli/runtime/`，之后启动直接复用。
@@ -100,7 +100,7 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 |---|---|---|
 | `SERVER_PORT` | 端口 | `3001` |
 | `HOST` | 监听地址；`127.0.0.1` 只允许本机访问 | `0.0.0.0` |
-| `HTTPS` | `true` 时启用 HTTPS（同 `--https`） | 关 |
+| `HTTPS` | `false` 时只用 HTTP（同 `--http`） | `true` |
 | `HTTPS_HOSTS` | 证书额外包含的域名或 IP，逗号分隔 | 自动包含本机名和所有网卡 IP |
 | `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书 | — |
 | `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
@@ -108,7 +108,7 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 
 ### HTTPS 证书
 
-开启 HTTPS 后，证书生成在 `~/.cloudcli/tls/`。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
+证书在第一次启动时生成在 `~/.cloudcli/tls/`，也可以从 `https://<IP>:3001/cloudcli-ca.crt` 下载。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
 
 - **iPhone / iPad**：用 AirDrop 或邮件发过去，打开后安装描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」里打开对它的完全信任。
 - **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书。

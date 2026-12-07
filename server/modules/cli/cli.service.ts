@@ -54,6 +54,8 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
       parsedArguments.options.databasePath = argument.slice('--database-path='.length);
     } else if (argument === '--https') {
       parsedArguments.options.https = true;
+    } else if (argument === '--http') {
+      parsedArguments.options.https = false;
     } else if (argument === '--help' || argument === '-h') {
       parsedArguments.command = 'help';
     } else if (argument === '--version' || argument === '-v') {
@@ -149,14 +151,15 @@ Commands:
 Options:
   -p, --port <port>           Set server port (default: 3001)
   --database-path <path>      Set custom database location
-  --https                     Serve HTTPS with a generated local CA certificate
+  --https                     Serve HTTPS with a generated local CA certificate (default)
+  --http                      Serve plain HTTP only (no certificate)
   -h, --help                  Show this help information
   -v, --version               Show version information
 
 Examples:
   $ cloudcli                        # Start with defaults
   $ cloudcli --port 8080            # Start on port 8080
-  $ cloudcli --https                # Start with HTTPS (self-signed local CA)
+  $ cloudcli --http                 # Start without HTTPS
   $ cloudcli sandbox ~/my-project   # Run in a Docker sandbox
   $ cloudcli status                 # Show configuration
 
@@ -166,7 +169,7 @@ Environment Variables:
   DATABASE_PATH       Set custom database location
   CLAUDE_CLI_PATH     Set custom Claude CLI path
   CONTEXT_WINDOW      Fallback context window size (default: 160000)
-  HTTPS               true to serve HTTPS (same as --https)
+  HTTPS               false to serve plain HTTP only (same as --http); default true
   HTTPS_HOSTS         Extra host names/IPs for the generated certificate (comma-separated)
   HTTPS_CERT_FILE     Use your own certificate (PEM) instead of the generated one
   HTTPS_KEY_FILE      Private key (PEM) for HTTPS_CERT_FILE
@@ -236,8 +239,8 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
       if (parsedArguments.options.databasePath) {
         dependencies.environment.DATABASE_PATH = parsedArguments.options.databasePath;
       }
-      if (parsedArguments.options.https) {
-        dependencies.environment.HTTPS = 'true';
+      if (parsedArguments.options.https !== undefined) {
+        dependencies.environment.HTTPS = parsedArguments.options.https ? 'true' : 'false';
       }
 
       switch (parsedArguments.command) {

@@ -191,9 +191,13 @@ export async function ensureHttpsCredentials(): Promise<HttpsCredentials> {
   };
 }
 
-/** True when HTTPS=true (or 1/yes/on) in the environment, set directly, in .env, or by `cloudcli --https`. */
+/**
+ * HTTPS is on unless HTTPS=false (or 0/no/off) in the environment, set directly,
+ * in .env, or by `cloudcli --http`. Loopback plain HTTP keeps working either way
+ * (desktop app, dev server, local tools); other machines are redirected to HTTPS.
+ */
 export function isHttpsEnabled(): boolean {
-  return /^(1|true|yes|on)$/i.test(String(process.env.HTTPS || '').trim());
+  return !/^(0|false|no|off)$/i.test(String(process.env.HTTPS ?? '').trim());
 }
 
 /** The generated local CA certificate, or null when HTTPS is off or uses an operator-supplied certificate. */

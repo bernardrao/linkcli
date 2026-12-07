@@ -71,6 +71,15 @@ test('applies CLI options to the injected environment before starting the server
   assert.equal(harness.getServerStarts(), 1);
 });
 
+test('--http turns the default HTTPS off', async () => {
+  const harness = createHarness();
+
+  const exitCode = await harness.service.run(['--http']);
+
+  assert.equal(exitCode, 0);
+  assert.equal(harness.environment.HTTPS, 'false');
+});
+
 test('passes only sandbox arguments to the injected sandbox service', async () => {
   const harness = createHarness();
 
