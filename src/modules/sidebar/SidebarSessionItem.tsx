@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, Tooltip, buttonVariants } from '@/shared/ui';
+import { Dialog, DialogContent, DialogTitle, LLMProviderLogo, Tooltip, buttonVariants } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider, Project, ProjectSession, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
@@ -187,13 +187,10 @@ function SidebarSessionItem({
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
           tabIndex={isSelecting ? 0 : undefined}
           className={cn(
-            'relative rounded-md border bg-card p-2 transition-all duration-150 active:scale-[0.98]',
-            isSelected ? 'bg-primary/5 border-primary/20' : '',
-            !isSelected && isProcessing
-              ? 'border-border/60 bg-muted/20'
-              : !isSelected && sessionView.isActive
-                ? 'border-green-500/30 bg-green-50/5 dark:bg-green-900/5'
-                : 'border-border/30',
+            // Plain rows: only the open session and ticked rows get a fill.
+            'relative rounded-lg border border-transparent py-2 pl-2.5 pr-0.5 transition-colors duration-150 active:bg-muted/60',
+            isSelected && 'bg-primary/10',
+            !isSelected && isProcessing && 'bg-muted/30',
             isChecked && 'border-primary/40 bg-primary/10',
           )}
           onClick={isSelecting ? (isSelectable ? toggleSelected : undefined) : selectMobileSession}
@@ -201,41 +198,20 @@ function SidebarSessionItem({
         >
           <div className="flex items-center gap-2">
             {selectionIcon}
-            <div
-              className={cn(
-                'w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0',
-                isSelected ? 'bg-primary/10' : 'bg-muted/50',
-              )}
-            >
-              <LLMProviderLogo provider={session.__provider} className="h-3 w-3" />
-            </div>
-
+            {/* Two lines on a phone: the title gets the row's full width, and the
+                provider, message count and age go underneath. */}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <div
-                  className="min-w-0 flex-1 truncate text-sm font-normal text-foreground"
-                  title={sessionView.sessionName}
-                >
-                  {sessionView.sessionName}
-                </div>
-                {isProcessing ? (
-                  <span className="ml-auto flex-shrink-0">
-                    <Tooltip content={t('tooltips.processingSessionIndicator', 'Processing session')} position="top">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      </span>
-                    </Tooltip>
-                  </span>
-                ) : compactSessionAge && (
-                  <span className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">{compactSessionAge}</span>
-                )}
+              <div className="truncate text-[15px] leading-5 text-foreground" title={sessionView.sessionName}>
+                {sessionView.sessionName}
               </div>
-              <div className="mt-0.5 flex items-center">
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+                <LLMProviderLogo provider={session.__provider} className="h-3 w-3 flex-shrink-0 opacity-80" />
+                {isProcessing && <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin" aria-label={t('tooltips.processingSessionIndicator', 'Processing session')} />}
                 {sessionView.messageCount > 0 && (
-                  <Badge variant="secondary" className="px-1 py-0 text-xs">
-                    {sessionView.messageCount}
-                  </Badge>
+                  <span>{t('sessions.messageCount', { defaultValue: '{{count}} messages', count: sessionView.messageCount })}</span>
                 )}
+                {sessionView.messageCount > 0 && compactSessionAge && <span className="opacity-50">·</span>}
+                {compactSessionAge && <span>{compactSessionAge}</span>}
               </div>
             </div>
 
@@ -247,7 +223,7 @@ function SidebarSessionItem({
                 aria-label={`Session options for ${sessionView.sessionName}`}
                 aria-haspopup="dialog"
                 aria-expanded={isMobileOptionsOpen}
-                className="ml-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted active:scale-95"
+                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted active:scale-95"
                 onClick={(event) => {
                   event.stopPropagation();
                   setMobileOptionsOpen(true);
@@ -433,14 +409,21 @@ function SidebarSessionItem({
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
           className={cn(
             buttonVariants({ variant: 'ghost' }),
-            'h-auto w-full justify-start rounded-md border bg-card p-2 text-left font-normal transition-all duration-150',
-            isSelecting ? 'pr-2' : pins ? 'pr-[4.5rem]' : 'pr-11',
-            isSelected ? 'border-primary/20 bg-primary/5' : 'border-border/30',
-            !isSelected && isProcessing
-              ? 'border-border/60 bg-muted/20 hover:bg-muted/25'
-              : !isSelected && sessionView.isActive
-                ? 'border-green-500/30 bg-green-50/5 hover:bg-green-50/10 dark:bg-green-900/5 dark:hover:bg-green-900/10'
-                : 'hover:bg-accent/50',
+            // Plain rows: only the open session and ticked rows get a fill.
+            'h-auto w-full justify-start rounded-md border border-transparent px-2 py-1.5 text-left font-normal transition-all duration-150',
+            // Pin and "…" only show on hover, so the title gets the full width until then.
+            isSelecting
+              ? 'pr-2'
+              : isEditing
+                ? (pins ? 'pr-[4.5rem]' : 'pr-11')
+                : pins
+                  ? 'pr-2 group-focus-within:pr-[4.5rem] group-hover:pr-[4.5rem]'
+                  : 'pr-2 group-focus-within:pr-11 group-hover:pr-11',
+            isSelected
+              ? 'bg-primary/10 hover:bg-primary/15'
+              : isProcessing
+                ? 'bg-muted/30 hover:bg-muted/40'
+                : 'hover:bg-accent/60',
             isChecked && 'border-primary/40 bg-primary/10',
           )}
           // Left-click keeps in-app navigation; Ctrl/Cmd/middle-click and the
@@ -463,12 +446,7 @@ function SidebarSessionItem({
         >
           <div className="flex w-full min-w-0 items-center gap-2">
             {selectionIcon}
-            <div
-              className={cn(
-                'flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md',
-                isSelected ? 'bg-primary/10' : 'bg-muted/50',
-              )}
-            >
+            <div className="flex h-4 w-4 flex-shrink-0 items-center justify-center opacity-80">
               <LLMProviderLogo provider={session.__provider} className="h-3 w-3" />
             </div>
             <div className="min-w-0 flex-1">
@@ -498,19 +476,18 @@ function SidebarSessionItem({
                       </span>
                     </Tooltip>
                   </span>
-                ) : compactSessionAge && (
+                ) : (compactSessionAge || sessionView.messageCount > 0) && (
                   <span
                     className={cn(
-                      'ml-auto flex-shrink-0 text-[11px] text-muted-foreground transition-opacity duration-200',
+                      'ml-auto flex-shrink-0 text-[11px] tabular-nums text-muted-foreground transition-opacity duration-200',
                       isEditing ? 'opacity-0' : !isSelecting && 'group-hover:opacity-0',
                     )}
                   >
+                    {sessionView.messageCount > 0 && <span title={t('sessions.messageCount', { defaultValue: '{{count}} messages', count: sessionView.messageCount })}>{sessionView.messageCount}</span>}
+                    {sessionView.messageCount > 0 && compactSessionAge && <span className="mx-1 opacity-50">·</span>}
                     {compactSessionAge}
                   </span>
                 )}
-              </div>
-              <div className="mt-0.5 flex items-center">
-                {sessionView.messageCount > 0 && <Badge variant="secondary" className="px-1 py-0 text-xs">{sessionView.messageCount}</Badge>}
               </div>
             </div>
           </div>
@@ -518,7 +495,10 @@ function SidebarSessionItem({
 
         {!isSelecting && (
           <SessionOptions
-            className="absolute right-2 top-1/2 -translate-y-1/2 transform transition-all duration-200"
+            className={cn(
+              'absolute right-2 top-1/2 -translate-y-1/2 transform transition-opacity duration-150',
+              !isEditing && 'touch:opacity-100 opacity-0 focus-within:opacity-100 group-hover:opacity-100',
+            )}
             sessionId={session.id}
             sessionName={sessionView.sessionName}
             provider={session.__provider}
