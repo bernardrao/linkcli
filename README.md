@@ -1,281 +1,162 @@
 <div align="center">
- <img src="public/logo.svg" alt="CloudCLI UI" width="64" height="64">
- <h1>CloudCLI (aka Claude Code UI)</h1>
- <p>A desktop and mobile UI for <a href="https://docs.anthropic.com/en/docs/claude-code">Claude Code</a>, <a href="https://docs.cursor.com/en/cli/overview">Cursor CLI</a>, and <a href="https://developers.openai.com/codex">Codex</a>.<br>Use it locally or remotely to view your active projects and sessions from everywhere.</p>
+ <img src="public/logo.svg" alt="CloudCLI" width="64" height="64">
+ <h1>CloudCLI · clubd 版</h1>
+ <p>在手机和局域网里的任何设备上使用本机的 Claude Code。<br>
+ 基于 <a href="https://github.com/siteboon/claudecodeui">siteboon/claudecodeui</a>（CloudCLI）修改：手机界面更紧凑、能看订阅限额、单文件部署、作为 Ubuntu 系统服务运行。</p>
 </div>
 
-<p align="center">
- <a href="https://cloudcli.ai">CloudCLI Cloud</a> · <a href="https://cloudcli.ai/docs">Documentation</a> · <a href="https://discord.gg/buxwujPNRE">Discord</a> · <a href="https://github.com/siteboon/claudecodeui/issues">Bug Reports</a> · <a href="CONTRIBUTING.md">Contributing</a>
-</p>
-
-<p align="center">
- <a href="https://cloudcli.ai"><img src="https://img.shields.io/badge/☁️_CloudCLI_Cloud-Try_Now-0066FF?style=for-the-badge" alt="CloudCLI Cloud"></a>
- <a href="https://discord.gg/buxwujPNRE"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join our Discord"></a>
- <br><br>
- <a href="https://trendshift.io/repositories/15586" target="_blank"><img src="https://trendshift.io/api/badge/repositories/15586" alt="siteboon%2Fclaudecodeui | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-</p>
-
-<div align="right"><i><b>English</b> · <a href="./docs/README.ru.md">Русский</a> · <a href="./docs/README.de.md">Deutsch</a> · <a href="./docs/README.ko.md">한국어</a> · <a href="./docs/README.zh-CN.md">简体中文</a> · <a href="./docs/README.zh-TW.md">繁體中文</a> · <a href="./docs/README.ja.md">日本語</a> · <a href="./docs/README.tr.md">Türkçe</a> · <a href="./docs/README.id.md">Bahasa Indonesia</a></i></div>
+<p align="center"><a href="README.upstream.md">原项目 README（English）</a></p>
 
 ---
 
-## Screenshots
+## 这是什么
 
-<div align="center">
-
-<table>
-<tr>
-<td align="center">
-<h3>Desktop View</h3>
-<img src="public/screenshots/desktop-main.png" alt="Desktop Interface" width="400">
-<br>
-<em>Main interface showing project overview and chat</em>
-</td>
-<td align="center">
-<h3>Mobile Experience</h3>
-<img src="public/screenshots/mobile-chat.png" alt="Mobile Interface" width="250">
-<br>
-<em>Responsive mobile design with touch navigation</em>
-</td>
-</tr>
-<tr>
-<td align="center" colspan="2">
-<h3>CLI Selection</h3>
-<img src="public/screenshots/cli-selection.png" alt="CLI Selection" width="400">
-<br>
-<em>Select between Claude Code, Cursor CLI and Codex</em>
-</td>
-</tr>
-</table>
-
-
-
-</div>
-
-## Features
-
-- **Responsive Design** - Works seamlessly across desktop, tablet, and mobile so you can also use Agents from mobile 
-- **Interactive Chat Interface** - Built-in chat interface for seamless communication with the Agents
-- **Integrated Shell Terminal** - Direct access to the Agents CLI through built-in shell functionality
-- **File Explorer** - Interactive file tree with syntax highlighting and live editing
-- **Git Explorer** - View, stage and commit your changes. You can also switch branches 
-- **Browser Use** - Open browser sessions for web research, testing, and agent-driven browser tasks
-- **Session Management** - Resume conversations, manage multiple sessions, and track history
-- **Plugin System** - Extend CloudCLI with custom plugins — add new tabs, backend services, and integrations. [Build your own →](https://github.com/cloudcli-ai/cloudcli-plugin-starter)
-- **TaskMaster AI Integration** *(Optional)* - Advanced project management with AI-powered task planning, PRD parsing, and workflow automation
-- **Model Compatibility** - Works with Claude and GPT model families (the full list of supported models is available at runtime via `GET /api/providers/:provider/models`)
-
-
-## Quick Start
-
-### CloudCLI Cloud (Recommended)
-
-The fastest way to get started — no local setup required. Get a fully managed, containerized development environment accessible from the web, mobile app, API, or your favorite IDE.
-
-**[Get started with CloudCLI Cloud](https://cloudcli.ai)**
-
-### Self-Hosted (Open source)
-
-#### npm
-
-Try CloudCLI UI instantly with **npx** (requires **Node.js** v22+):
+CloudCLI 是一个网页界面，后台调用你本机装好并登录过的 `claude` 命令行程序：
 
 ```
-npx @cloudcli-ai/cloudcli
+手机 / 平板 / 其它电脑的浏览器 ──HTTP(S) + WebSocket──▶ CloudCLI 服务 (:3001)
+                                                         │  Claude Agent SDK
+                                                         ▼
+                                              本机的 claude CLI（你的订阅账号）
 ```
 
-Or install **globally** for regular use:
+用的是你自己的 Claude Code 登录、项目和会话文件，网页上的对话和终端里 `claude --resume` 看到的是同一份记录。
 
+## 和原版的区别
+
+**手机界面**
+- 顶栏只保留会话标题，标签页（聊天 / 终端 / 文件 / Git …）收进右侧的下拉按钮。
+- 输入框左侧的工具收进一个「+」按钮：上传文件、命令、导出对话、清空上下文和输入。
+- 发送 / 停止按钮和其它按钮一样大，减少误触；输入框上方那个多余的停止按钮去掉了。
+- 侧栏菜单标题行有全屏按钮，菜单里能直接打开「快速设置」。
+
+**订阅限额（仅 Claude）**
+- 输入框上方显示 5 小时窗口的截止时间和用量，比如 `17:20 20%`，配色和 Claude Code 状态栏一致：比时间进度快是橙色，快一半以上是红色。
+- 点开能看上下文、5 小时、7 天三项用量。数据来自 Claude 订阅账号；用 API key 登录时没有这些数据。
+
+**对话**
+- 回合进行中按回车，默认在下一次调用工具时把消息送进去（引导），不再排队到回合结束；排队发送仍可在发送菜单里选。
+
+**部署**
+- 默认监听所有网卡（`0.0.0.0`），局域网能直接访问；桌面版默认也开放局域网。
+- 可选 HTTPS：自动生成本地 CA 和服务器证书，局域网设备导入一次 CA 就能用剪贴板、麦克风、安装为 PWA 这些需要安全连接的功能。
+- 打成单个可执行文件（内置 Node.js），也可以做成 Ubuntu 的 `.deb` 系统服务。
+- 一个卸载脚本，能把各种方式装的 CloudCLI 清理干净。
+
+## 安装
+
+前提：运行 CloudCLI 的那个用户已经装好 `claude` 并登录过（`claude` 能在终端里正常用）。Codex 等其它 CLI 可选，同样自己装。
+
+### Ubuntu / Debian：deb 系统服务（推荐）
+
+适用于 x86_64、glibc 2.28 以上（Ubuntu 20.04+、Debian 10+）。
+
+```bash
+sudo apt install ./cloudcli-server_<版本>_amd64.deb
 ```
-npm install -g @cloudcli-ai/cloudcli
-cloudcli
+
+用 `sudo` 安装时，会自动为执行 sudo 的用户启用并启动服务 `cloudcli@<用户名>`，开机自启。浏览器打开 `http://<这台机器的 IP>:3001`，第一次进入时创建账号。
+
+服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。要给别的用户开：
+
+```bash
+sudo systemctl enable --now cloudcli@alice
 ```
 
-Open `http://localhost:3001` — all your existing sessions are discovered automatically.
+常用命令：
 
-Visit the **[documentation →](https://cloudcli.ai/docs)** for full configuration options, PM2, remote server setup and more.
-
-#### Docker Sandboxes (Experimental)
-
-Run agents in isolated sandboxes with hypervisor-level isolation. Starts Claude Code by default. Requires the [`sbx` CLI](https://docs.docker.com/ai/sandboxes/get-started/).
-
-```
-npx @cloudcli-ai/cloudcli@latest sandbox ~/my-project
+```bash
+systemctl status cloudcli@$USER          # 状态
+journalctl -u cloudcli@$USER -f          # 日志
+sudo systemctl restart cloudcli@$USER    # 改完设置后重启
 ```
 
-Supports Claude Code and Codex. See the [sandbox docs](docker/) for setup and advanced options.
+### 单个可执行文件
 
-### Desktop Companion App
+不想装包时，直接运行：
 
-CloudCLI Desktop is an optional native companion for CloudCLI Cloud and Local CloudCLI. It ships from this repository's GitHub Releases and keeps CloudCLI available from your menu bar or tray.
+```bash
+chmod +x cloudcli-linux-x64
+./cloudcli-linux-x64 start               # 加 --port 3001、--https 等参数
+```
 
-- **[macOS](https://cloudcli.ai/download/macos)**
-- **[Windows](https://cloudcli.ai/download/windows)**
-- **Linux** — `.deb` (Debian/Ubuntu) from [GitHub Releases](https://github.com/siteboon/claudecodeui/releases)
-- **[Download page](https://cloudcli.ai/download)** · **[GitHub Releases and checksums](https://github.com/siteboon/claudecodeui/releases)**
+第一次启动会把程序解压到 `~/.cloudcli/runtime/`，之后启动直接复用。
 
-Use it to open CloudCLI Cloud environments, switch between local and remote workspaces, and copy mobile/browser URLs. To work locally, choose **Local CloudCLI** in the desktop app; it will use your running local server or start one for you.
+### 从源码运行
 
+```bash
+npm ci
+npm run build
+npm run server            # 或 node dist-server/server/modules/cli/cli.js start
+```
 
----
+需要 Node.js 22。
 
-## Which option is right for you?
+## 配置
 
-CloudCLI UI is the open source UI layer that powers CloudCLI Cloud. You can self-host it on your own machine, run it in a Docker sandbox for isolation, or use CloudCLI Cloud for a fully managed environment.
+deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自己的 `~/.cloudcli/.env`：
 
-| | Self-Hosted (npm) | Self-Hosted (Docker Sandbox) *(Experimental)* | CloudCLI Cloud |
-|---|---|---|---|
-| **Best for** | Local agent sessions on your own machine | Isolated agents with web/mobile IDE | Teams who want agents in the cloud |
-| **How you access it** | Browser via `[yourip]:port` | Browser via `localhost:port` | Browser, any IDE, REST API, n8n |
-| **Setup** | `npx @cloudcli-ai/cloudcli` | `npx @cloudcli-ai/cloudcli@latest sandbox ~/project` | No setup required |
-| **Isolation** | Runs on your host | Hypervisor-level sandbox (microVM) | Full cloud isolation |
-| **Machine needs to stay on** | Yes | Yes | No |
-| **Mobile access** | Any browser on your network | Any browser on your network | Any device |
-| **Desktop companion** | Optional. Choose Local CloudCLI | Optional. Choose Local CloudCLI | Optional. Opens cloud environments |
-| **Agents supported** | Claude Code, Cursor CLI, Codex | Claude Code, Codex | Claude Code, Cursor CLI, Codex |
-| **File explorer and Git** | Yes | Yes | Yes |
-| **MCP configuration** | Synced with `~/.claude` | Managed via UI | Managed via UI |
-| **REST API** | Yes | Yes | Yes |
-| **Team sharing** | No | No | Yes |
-| **Platform cost** | Free, open source | Free, open source | Starts at €7/month |
+| 变量 | 说明 | 默认 |
+|---|---|---|
+| `SERVER_PORT` | 端口 | `3001` |
+| `HOST` | 监听地址；`127.0.0.1` 只允许本机访问 | `0.0.0.0` |
+| `HTTPS` | `true` 时启用 HTTPS（同 `--https`） | 关 |
+| `HTTPS_HOSTS` | 证书额外包含的域名或 IP，逗号分隔 | 自动包含本机名和所有网卡 IP |
+| `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书 | — |
+| `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
+| `DATABASE_PATH` | 账号数据库位置 | `~/.cloudcli/auth.db` |
 
-> All options use your own AI subscriptions (Claude, Cursor, etc.) — CloudCLI provides the environment, not the AI.
+### HTTPS 证书
 
----
+开启 HTTPS 后，证书生成在 `~/.cloudcli/tls/`。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
 
-## Security & Tools Configuration
+- **iPhone / iPad**：用 AirDrop 或邮件发过去，打开后安装描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」里打开对它的完全信任。
+- **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书。
+- **电脑**：导入系统或浏览器的「受信任的根证书颁发机构」。
 
-**🔒 Important Notice**: All Claude Code tools are **disabled by default**. This prevents potentially harmful operations from running automatically.
+`ca.key` 是 CA 私钥，不要外传。机器换了 IP 后重启服务，服务器证书会自动重新签发，CA 不变，设备不用重新导入。
 
-### Enabling Tools
+## 使用提示
 
-To use Claude Code's full functionality, you'll need to manually enable tools:
+- **同一个会话，同一时间只在一边用。** 网页每发一条消息，服务端会新起一个 `claude` 进程接着这个会话；它不会连到你终端里正在运行的那个 `claude`。两边同时用，对话历史会分叉。要换到终端，等网页上的回合结束后执行 `claude --resume` 选中这个会话；换回网页前，先退出终端里的 `claude`。
+- **网页断线没关系。** 锁屏、切后台、网络抖动都不会中断正在进行的回合，重连后会补上漏掉的输出。
+- **重启服务会中断正在进行的回合。** 重启前确认网页上没有在跑的任务；需要重启时，在终端或用 `systemctl` 重启，不要在网页的对话里让 Claude 去重启服务，它自己就运行在这个服务里。
 
-1. **Open Tools Settings** - Click the gear icon in the sidebar
-2. **Enable Selectively** - Turn on only the tools you need
-3. **Apply Settings** - Your preferences are saved locally
+## 卸载
 
-<div align="center">
+```bash
+bash scripts/uninstall.sh --dry-run     # 先看会删什么
+bash scripts/uninstall.sh               # 确认后删除；-y 跳过确认
+```
 
-![Tools Settings Modal](public/screenshots/tools-modal.png)
-*Tools Settings interface - enable only what you need*
+以安装 CloudCLI 的那个用户运行，**不要加 sudo**，需要 root 的步骤脚本会自己调用 sudo。它会清理：
 
-</div>
+- 正在运行的服务进程、systemd / pm2 服务；
+- npm 全局包（`@cloudcli-ai/cloudcli` 和旧名 `@siteboon/claude-code-ui`）、单文件程序、deb 包、桌面版；
+- 数据目录 `~/.cloudcli`、`~/.claude-code-ui`（加 `--keep-data` 保留）；
+- CloudCLI 加进 Claude / Codex / Cursor / OpenCode 配置里的浏览器 MCP 条目（改之前会备份原文件）。
 
-**Recommended approach**: Start with basic tools enabled and add more as needed. You can always adjust these settings later.
+它**不会**动 Claude Code、Codex 本身和它们的数据（`~/.claude`、`~/.codex`），也不会卸载 Node.js。源码目录用 `--source-dir <目录>` 一并删除。
 
----
+只想卸掉 deb 包、保留数据：`sudo apt remove cloudcli-server`。
 
-## Plugins
+## 构建
 
-CloudCLI has a plugin system that lets you add custom tabs with their own frontend UI and optional Node.js backend. Install plugins from git repos directly in **Settings > Plugins**, or build your own.
+```bash
+npm ci
+npm run build                 # 前端 dist/ 和服务端 dist-server/
+npm run build:sea             # 单文件程序 → release/sea/cloudcli-linux-x64
+bash scripts/deb/build.sh     # deb 包 → release/deb/cloudcli-server_<版本>_amd64.deb
+```
 
-### Available Plugins
+单文件程序只包含服务端实际用到的依赖和预编译的原生模块；`claude`、Codex 等 CLI 不打包进去。目前只做了 Linux x64。
 
-| Plugin | Description |
-|---|---|
-| **[Project Stats](https://github.com/cloudcli-ai/cloudcli-plugin-starter)** | Shows file counts, lines of code, file-type breakdown, largest files, and recently modified files for your current project |
-| **[Web Terminal](https://github.com/cloudcli-ai/cloudcli-plugin-terminal)** | Full xterm.js terminal with multi-tab support |
-| **[CloudCLI Scheduler](https://github.com/grostim/cloudcli-cron)** | Create workspace-scoped scheduled prompts and execute them through a local CLI such as Codex or Claude Code |
-| **[PRISM CloudCLI](https://github.com/jakeefr/cloudcli-plugin-prism)** | Session intelligence for Claude Code inside CloudCLI, including token burn visibility |
-| **[Sessions](https://github.com/strykereye2/cloudcli-plugin-session-manager)** | View, manage, and kill active Claude Code sessions |
-| **[Token Cost Calculator](https://github.com/NightmareAway/cloudcli-plugin-token-cost-calculator)** | Calculate API costs from model prices and token usage, with preset model pricing support |
-| **[Task Queue](https://github.com/TadMSTR/cloudcli-plugin-task-queue)** | Task queue dashboard to view, filter, and launch agent tasks |
-| **[GitHub Issues Board](https://github.com/szmidtpiotr/claude-github-issue)** | Kanban board for GitHub Issues with bidirectional TaskMaster sync and /github-task CLI skill auto-install |
-| **[ccx](https://github.com/AaronWong1999/cloudcli-plugin-ccx)** | Shows Claude and Codex usage and hands the open session to the other agent with its conversation history (macOS, needs ccx) |
-| **[CoAgent](https://github.com/hectorqin/cloudcli-plugin-coagent)** | Lets a Claude or Codex session lead worker sessions on either provider, each writer in its own git worktree, with plan, review and merge approvals in a timeline tab |
-| **[Bedrock Usage](https://github.com/aichholzer/cloudcli-plugin-bedrock-usage)** | Token use and estimated cost for Claude Code and Codex on Amazon Bedrock, priced from the AWS price list, with an optional comparison against the Cost Explorer bill |
+## 许可证与致谢
 
-### Build Your Own
+本项目基于 [siteboon/claudecodeui](https://github.com/siteboon/claudecodeui)，沿用原项目的 [AGPL-3.0](LICENSE) 许可证。以上改动同样以 AGPL-3.0 发布；如果你把它作为网络服务提供给别人使用，需要按 AGPL 向使用者提供对应的源代码。
 
-**[Plugin Starter Template →](https://github.com/cloudcli-ai/cloudcli-plugin-starter)** — fork this repo to create your own plugin. It includes a working example with frontend rendering, live context updates, and RPC communication to a backend server.
-
-**[Plugin Documentation →](https://cloudcli.ai/docs/plugin-overview)** — full guide to the plugin API, manifest format, security model, and more.
-
-### Private Repositories
-
-The server installs and updates plugins with `git clone` and `git pull`, using the git credentials of the operating-system user it runs as (for a systemd service, the unit's `User=`). The server cannot answer a password or passphrase prompt during an install, so set up credentials for that user before installing from a private repository:
-
-- **`https://` URLs:** configure a git credential helper, for example `gh auth login` followed by `gh auth setup-git`, or a token in `~/.git-credentials` with `git config --global credential.helper store`.
-- **`git@` URLs:** give that user an SSH key the git host accepts and that works without a prompt: either it has no passphrase, or it is loaded into an `ssh-agent` whose `SSH_AUTH_SOCK` the server process inherits. Also add the host to that user's `~/.ssh/known_hosts`, for example by running `ssh -T git@github.com` once as that user.
-
-Without credentials, an `https://` install fails with a message saying that the repository is private or does not exist. Most git hosts, GitHub included, answer the same way for both. If the host rejects the credentials (wrong, expired or revoked), or ssh cannot log in for a `git@` URL, the message says so.
-
----
-## FAQ
-
-<details>
-<summary>How is this different from Claude Code Remote Control?</summary>
-
-Claude Code Remote Control lets you send messages to a session already running in your local terminal. Your machine has to stay on, your terminal has to stay open, and sessions time out after roughly 10 minutes without a network connection.
-
-CloudCLI UI and CloudCLI Cloud extend Claude Code rather than sit alongside it — your MCP servers, permissions, settings, and sessions are the exact same ones Claude Code uses natively. Nothing is duplicated or managed separately.
-
-Here's what that means in practice:
-
-- **All your sessions, not just one** — CloudCLI UI auto-discovers every session from your `~/.claude` folder. Remote Control only exposes the single active session to make it available in the Claude mobile app.
-- **Your settings are your settings** — MCP servers, tool permissions, and project config you change in CloudCLI UI are written directly to your Claude Code config and take effect immediately, and vice versa.
-- **Works with more agents** — Claude Code, Cursor CLI and Codex, not just Claude Code.
-- **Full UI, not just a chat window** — file explorer, Git integration, MCP management, and a shell terminal are all built in.
-- **CloudCLI Cloud runs in the cloud** — close your laptop, the agent keeps running. No terminal to babysit, no machine to keep awake.
-
-</details>
-
-<details>
-<summary>Do I need to pay for an AI subscription separately?</summary>
-
-Yes. CloudCLI provides the environment, not the AI. You bring your own Claude, Cursor, or Codex subscription. CloudCLI Cloud starts at €7/month for the hosted environment on top of that.
-
-</details>
-
-<details>
-<summary>Can I use CloudCLI UI on my phone?</summary>
-
-Yes. For self-hosted, run the server on your machine and open `[yourip]:port` in any browser on your network. For CloudCLI Cloud, open it from any device — no VPN, no port forwarding, no setup. A native app is also in the works.
-
-</details>
-
-<details>
-<summary>Will changes I make in the UI affect my local Claude Code setup?</summary>
-
-Yes, for self-hosted. CloudCLI UI reads from and writes to the same `~/.claude` config that Claude Code uses natively. MCP servers you add via the UI show up in Claude Code immediately and vice versa.
-
-</details>
+感谢原作者和所有贡献者。
 
 ---
 
-## Community & Support
-
-- **[Documentation](https://cloudcli.ai/docs)** — installation, configuration, features, and troubleshooting
-- **[Discord](https://discord.gg/buxwujPNRE)** — get help and connect with other users
-- **[GitHub Issues](https://github.com/siteboon/claudecodeui/issues)** — bug reports and feature requests
-- **[Contributing Guide](CONTRIBUTING.md)** — how to contribute to the project
-
-## License
-
-GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) — see [LICENSE](LICENSE) for the full text, including additional terms under Section 7.
-
-This project is open source and free to use, modify, and distribute under the AGPL-3.0-or-later license. If you modify this software and run it as a network service, you must make your modified source code available to users of that service.
-
-CloudCLI UI - (https://cloudcli.ai).
-
-## Acknowledgments
-
-### Built With
-- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** - Anthropic's official CLI
-- **[Cursor CLI](https://docs.cursor.com/en/cli/overview)** - Cursor's official CLI
-- **[Codex](https://developers.openai.com/codex)** - OpenAI Codex
-- **[React](https://react.dev/)** - User interface library
-- **[Vite](https://vitejs.dev/)** - Fast build tool and dev server
-- **[Tailwind CSS](https://tailwindcss.com/)** - Utility-first CSS framework
-- **[CodeMirror](https://codemirror.net/)** - Advanced code editor
-- **[TaskMaster AI](https://github.com/eyaltoledano/claude-task-master)** *(Optional)* - AI-powered project management and task planning
-
-
-### Sponsors
-- [Siteboon - AI powered website builder](https://siteboon.ai)
----
-
-<div align="center">
- <strong>Made with care for the Claude Code, Cursor and Codex community.</strong>
-</div>
+<p align="right">— clubd</p>
