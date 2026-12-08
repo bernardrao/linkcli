@@ -60,6 +60,15 @@ sudo apt install ./linkcli-server_<版本>_amd64.deb
 
 服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/linkcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart linkcli-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
 
+**安装脚本不会替你挑运行用户。** 它只用两处来源：升级前旧服务（`vlink-server`、`cloudcli-server`、`cloudcli@<用户>`）的运行用户，或者执行 `sudo` 的那个普通用户。两者都没有时——比如直接以 root 登录后 `apt install`，或者通过自动化工具安装——包照样装好，但服务不启用、不启动，安装输出里会打印设置方法：
+
+```bash
+sudo mkdir -p /etc/systemd/system/linkcli-server.service.d && printf '[Service]\nUser=<用户名>\n' | sudo tee /etc/systemd/system/linkcli-server.service.d/user.conf
+sudo systemctl daemon-reload && sudo systemctl enable --now linkcli-server
+```
+
+把 `<用户名>` 换成已经装好并登录过 `claude` 的那个用户，执行这两行即可。之后升级不会再问，一直沿用这个文件里的用户。
+
 常用命令：
 
 ```bash
