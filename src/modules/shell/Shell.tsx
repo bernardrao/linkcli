@@ -42,9 +42,10 @@ const TERMINAL_MODE_STORAGE_KEY = 'shell-terminal-mode';
 
 function readStoredTerminalMode(): boolean {
   try {
-    return window.localStorage.getItem(TERMINAL_MODE_STORAGE_KEY) === '1';
+    // Terminal is the default; only an explicit switch to the agent CLI ('0') sticks.
+    return window.localStorage.getItem(TERMINAL_MODE_STORAGE_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -74,7 +75,7 @@ export default function Shell({
   const [bypassPermissions, setBypassPermissions] = useState(
     () => getClaudeSettings().skipPermissions,
   );
-  // Agent CLI (false) or interactive Terminal (true); remembered per browser.
+  // Agent CLI (false) or interactive Terminal (true, the default); remembered per browser.
   const [storedTerminalMode, setStoredTerminalMode] = useState(readStoredTerminalMode);
   const terminalMode = allowTerminalMode && !isPlainShell && storedTerminalMode;
   const [cliPromptOptions, setCliPromptOptions] = useState<CliPromptOption[] | null>(null);
