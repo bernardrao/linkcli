@@ -234,15 +234,21 @@ function TokenUsageMenu({ usedTokens, totalTokens, inputTokens, outputTokens, pl
           })()}
           {planUsage?.sevenDay && (() => {
             const window = planUsage.sevenDay;
+            const resetsAt = window.resetsAt ? new Date(window.resetsAt) : null;
             const elapsedPercent = getWindowElapsedPercent(window, SEVEN_DAY_WINDOW_MS, openedAt);
             return (
               <UsageRow
                 label={t('composer.usage.sevenDay', { defaultValue: '7-day limit' })}
                 value={`${Math.round(window.utilization)}%`}
                 valueClassName={getPlanUsageToneClass(window.utilization, elapsedPercent)}
-                detail={elapsedPercent === null
-                  ? ''
-                  : t('composer.usage.elapsed', { defaultValue: '{{percent}}% elapsed', percent: Math.round(elapsedPercent) })}
+                // When it resets, as for the 5-hour window; days away, so with the weekday.
+                // How much of the week has passed stays visible as the bar's marker.
+                detail={resetsAt && !Number.isNaN(resetsAt.getTime())
+                  ? t('composer.usage.resetsAt', {
+                    defaultValue: 'resets {{time}}',
+                    time: resetsAt.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }),
+                  })
+                  : ''}
                 percent={window.utilization}
                 markerPercent={elapsedPercent}
               />
