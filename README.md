@@ -108,6 +108,8 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 | `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书（见下） | — |
 | `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
 | `DATABASE_PATH` | 账号数据库位置 | `~/.linkcli/auth.db` |
+| `TERMINAL_AUTH` | Shell 页 Terminal 模式的登录方式：`os` 先输入系统密码（以 root 运行时用 `login` 输入用户名和密码，否则 `su` 到服务用户）；`none` 直接进入 shell | `os` |
+| `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS` | 权限确认/提问超过这么多毫秒没回答就拒绝；`0` 一直等 | `0`（一直等） |
 
 ### HTTPS 证书
 

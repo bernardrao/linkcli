@@ -199,6 +199,7 @@ function WorkspaceMain({
                 session={selectedSession}
                 showHeader={false}
                 isActive={activeTab === 'shell'}
+                allowTerminalMode
               />
             </div>
           )}

@@ -24,3 +24,13 @@
 
 # Full path to the claude CLI, if it is not found automatically.
 #CLAUDE_CLI_PATH=/home/me/.local/bin/claude
+
+# The Shell tab's Terminal mode (an interactive shell on this machine).
+# os (default): the OS asks for a password first; su to the service user,
+#               or login (user name + password) when the service runs as root.
+# none:         open the shell straight away, without asking again.
+#TERMINAL_AUTH=none
+
+# Permission prompts and questions wait for an answer by default. To refuse
+# unanswered ones after a while instead, set a limit in milliseconds:
+#CLAUDE_TOOL_APPROVAL_TIMEOUT_MS=600000

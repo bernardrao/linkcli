@@ -352,7 +352,12 @@
     "resumeSession": "Resume session: {{displayName}}...",
     "runCommand": "Run {{command}} in {{projectName}}",
     "startCli": "Starting Claude CLI in {{projectName}}",
-    "defaultCommand": "command"
+    "defaultCommand": "command",
+    "terminalMode": {
+      "label": "Terminal",
+      "group": "Shell mode",
+      "open": "Open a terminal in {{projectName}}"
+    }
   },
   "claudeStatus": {
     "actions": {

@@ -19,6 +19,8 @@ type StandaloneShellProps = {
   showHeader?: boolean;
   compact?: boolean;
   minimal?: boolean;
+  /** Offer the agent CLI / Terminal switch; the workspace's Shell tab turns it on. */
+  allowTerminalMode?: boolean;
 };
 
 /** This module's only public export: used by the project-workspace module for its shell tab and by provider-auth to run an interactive login command. */
@@ -36,6 +38,7 @@ export default function StandaloneShell({
   showHeader = true,
   compact = false,
   minimal = false,
+  allowTerminalMode = false,
 }: StandaloneShellProps) {
   const [isCompleted, setIsCompleted] = useState(false);
 
@@ -72,6 +75,7 @@ export default function StandaloneShell({
           onProcessComplete={handleProcessComplete}
           minimal={minimal}
           autoConnect={minimal ? true : autoConnect}
+          allowTerminalMode={allowTerminalMode}
         />
       </div>
     </div>

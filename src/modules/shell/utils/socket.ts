@@ -12,6 +12,9 @@ type ShellInitMessage = {
   initialCommand: string | null | undefined;
   isPlainShell: boolean;
   forceRestart?: boolean;
+  // Terminal mode: an interactive shell on the server instead of an agent CLI.
+  // The server alone decides how it starts (and whether it asks for a password).
+  terminal?: boolean;
   bypassPermissions?: boolean;
   // The app theme at launch, so the server can start a CLI in the colour scheme
   // the terminal is painted in.

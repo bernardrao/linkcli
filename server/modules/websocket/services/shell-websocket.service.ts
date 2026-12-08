@@ -23,6 +23,10 @@ type ShellIncomingMessage = {
   forceRestart?: boolean;
   bypassPermissions?: boolean;
   colorScheme?: string;
+  // The Shell tab's Terminal mode: an interactive shell on this machine rather
+  // than an agent CLI. How it starts (and whether it asks for an OS password)
+  // is decided here from TERMINAL_AUTH, never by the client.
+  terminal?: boolean;
 };
 
 type ShellColorScheme = 'light' | 'dark';
@@ -45,6 +49,46 @@ type PtySessionEntry = {
 };
 
 const ptySessionsMap = new Map<string, PtySessionEntry>();
+
+/**
+ * How the Shell tab's Terminal mode signs in, from TERMINAL_AUTH:
+ *   - `os` (default; any other value too): the OS asks for a password first —
+ *     `login` (user name and password) when the server runs as root, else
+ *     `su <server user>` (that user's password).
+ *   - `none`: straight into a shell as the server user.
+ * Only the server's settings choose this; a client cannot ask for `none`.
+ */
+export type TerminalAuthMode = 'os' | 'none';
+
+export function readTerminalAuthMode(env: NodeJS.ProcessEnv = process.env): TerminalAuthMode {
+  return env.TERMINAL_AUTH?.trim().toLowerCase() === 'none' ? 'none' : 'os';
+}
+
+type TerminalLaunch = { file: string; args: string[]; authMode: TerminalAuthMode };
+
+export function buildTerminalLaunch(
+  authMode: TerminalAuthMode,
+  options: { platform?: NodeJS.Platform; uid?: number; username?: string; shell?: string } = {},
+): TerminalLaunch {
+  const platform = options.platform ?? os.platform();
+  if (platform === 'win32') {
+    // Windows has no su/login to put in front; the shell runs as the server user.
+    return { file: 'powershell.exe', args: ['-NoLogo'], authMode: 'none' };
+  }
+  if (authMode === 'none') {
+    return { file: options.shell || process.env.SHELL || 'bash', args: ['-l'], authMode };
+  }
+  const uid = options.uid ?? (typeof process.getuid === 'function' ? process.getuid() : -1);
+  if (uid === 0) {
+    // su as root would not ask for anything; login asks who and checks the password.
+    return { file: 'login', args: [], authMode };
+  }
+  // No "-": the shell starts in the project directory, not in $HOME.
+  return { file: 'su', args: [options.username ?? os.userInfo().username], authMode };
+}
+
+const TERMINAL_AUTH_HINT =
+  'To skip the password, set TERMINAL_AUTH=none in /etc/default/linkcli (deb install) or ~/.linkcli/.env, then restart the server.';
 // How long a detached pty may go without output before it is ended.
 const PTY_SESSION_TIMEOUT = 30 * 60 * 1000;
 const SHELL_URL_PARSE_BUFFER_LIMIT = 32768;
@@ -609,7 +653,9 @@ export function handleShellConnection(
         const initialCommand = readString(data.initialCommand);
         const forceRestart = readBoolean(data.forceRestart);
         const colorScheme = readColorScheme(data.colorScheme);
+        const isTerminal = readBoolean(data.terminal);
         const isPlainShell =
+          isTerminal ||
           readBoolean(data.isPlainShell) ||
           (!!initialCommand && !hasSession) ||
           provider === 'plain-shell';
@@ -618,6 +664,7 @@ export function handleShellConnection(
         announcedAuthUrls.clear();
 
         const isLoginCommand =
+          !isTerminal &&
           !!initialCommand &&
           (initialCommand.includes('setup-token') ||
             initialCommand.includes('cursor-agent login') ||
@@ -627,7 +674,11 @@ export function handleShellConnection(
           isPlainShell && initialCommand
             ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
             : '';
-        ptySessionKey = `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
+        // One terminal per project, whichever session is selected, kept apart
+        // from that project's agent CLIs so switching modes reattaches to each.
+        ptySessionKey = isTerminal
+          ? `${projectPath}_terminal`
+          : `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
 
         if (isLoginCommand || forceRestart) {
           const oldSession = ptySessionsMap.get(ptySessionKey);
@@ -684,21 +735,23 @@ export function handleShellConnection(
         }
 
         const safeSessionIdPattern = /^[a-zA-Z0-9_.\-:]+$/;
-        if (sessionId && !safeSessionIdPattern.test(sessionId)) {
+        if (!isTerminal && sessionId && !safeSessionIdPattern.test(sessionId)) {
           ws.send(JSON.stringify({ type: 'error', message: 'Invalid session ID' }));
           return;
         }
 
-        const { command: shellCommand, claudeFollowsAppTheme } = buildShellCommand(
-          data,
-          dependencies,
-          resolvedProjectPath,
-        );
-        const resumeSessionId = resolveResumeSessionId(data, dependencies);
+        const terminalLaunch = isTerminal ? buildTerminalLaunch(readTerminalAuthMode()) : null;
+        const { command: shellCommand, claudeFollowsAppTheme } = terminalLaunch
+          ? { command: '', claudeFollowsAppTheme: false }
+          : buildShellCommand(data, dependencies, resolvedProjectPath);
+        const resumeSessionId = terminalLaunch ? null : resolveResumeSessionId(data, dependencies);
         const claudeColorScheme = claudeFollowsAppTheme ? colorScheme : null;
-        const shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
-        const shellArgs =
-          os.platform() === 'win32' ? ['-Command', shellCommand] : ['-c', shellCommand];
+        const shell = terminalLaunch
+          ? terminalLaunch.file
+          : os.platform() === 'win32' ? 'powershell.exe' : 'bash';
+        const shellArgs = terminalLaunch
+          ? terminalLaunch.args
+          : os.platform() === 'win32' ? ['-Command', shellCommand] : ['-c', shellCommand];
         const termCols = readNumber(data.cols, 80);
         const termRows = readNumber(data.rows, 24);
         const prioritizedPath = prioritizeUserNpmGlobalBin(process.env);
@@ -831,6 +884,10 @@ export function handleShellConnection(
                 }\x1b[0m\r\n`,
               })
             );
+            if (terminalLaunch?.authMode === 'os' && exitCode.exitCode !== 0) {
+              // Most likely the sign-in failed (wrong password, or PAM refused).
+              session.ws.send(JSON.stringify({ type: 'output', data: `\x1b[2m${TERMINAL_AUTH_HINT}\x1b[0m\r\n` }));
+            }
           }
 
           if (session?.timeoutId) {
@@ -842,7 +899,12 @@ export function handleShellConnection(
         });
 
         let welcomeMsg = `\x1b[36mStarting terminal in: ${projectPath}\x1b[0m\r\n`;
-        if (!isPlainShell) {
+        if (terminalLaunch) {
+          welcomeMsg = terminalLaunch.authMode === 'none'
+            ? `\x1b[36mTerminal in: ${projectPath}\x1b[0m\r\n`
+            : `\x1b[36mTerminal in: ${projectPath}\x1b[0m\r\n`
+              + `\x1b[2mSign in with an OS account${terminalLaunch.file === 'login' ? ' (you start in its home directory)' : ''}. ${TERMINAL_AUTH_HINT}\x1b[0m\r\n`;
+        } else if (!isPlainShell) {
           const providerName =
             provider === 'cursor'
               ? 'Cursor'

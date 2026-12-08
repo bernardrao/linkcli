@@ -34,6 +34,25 @@ type ShellProps = {
   minimal?: boolean;
   autoConnect?: boolean;
   isActive?: boolean;
+  /** Offer the agent CLI / Terminal switch (the workspace's Shell tab). */
+  allowTerminalMode?: boolean;
+};
+
+const TERMINAL_MODE_STORAGE_KEY = 'shell-terminal-mode';
+
+function readStoredTerminalMode(): boolean {
+  try {
+    return window.localStorage.getItem(TERMINAL_MODE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  opencode: 'OpenCode',
 };
 
 /** Exported through the shell barrel: the standalone-shell module renders it as a full-page terminal and the task-master module embeds it in its setup modal to run TaskMaster's init command. */
@@ -46,6 +65,7 @@ export default function Shell({
   minimal = false,
   autoConnect = false,
   isActive = true,
+  allowTerminalMode = false,
 }: ShellProps) {
   const { t } = useTranslation('chat');
   const [isRestarting, setIsRestarting] = useState(false);
@@ -54,6 +74,9 @@ export default function Shell({
   const [bypassPermissions, setBypassPermissions] = useState(
     () => getClaudeSettings().skipPermissions,
   );
+  // Agent CLI (false) or interactive Terminal (true); remembered per browser.
+  const [storedTerminalMode, setStoredTerminalMode] = useState(readStoredTerminalMode);
+  const terminalMode = allowTerminalMode && !isPlainShell && storedTerminalMode;
   const [cliPromptOptions, setCliPromptOptions] = useState<CliPromptOption[] | null>(null);
   const promptCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,6 +98,7 @@ export default function Shell({
     selectedSession,
     initialCommand,
     isPlainShell,
+    terminalMode,
     bypassPermissions,
     minimal,
     autoConnect,
@@ -220,6 +244,16 @@ export default function Shell({
     ? 'plain-shell'
     : selectedSession?.__provider || readSelectedProvider();
 
+  const handleTerminalModeChange = useCallback((nextTerminalMode: boolean) => {
+    setStoredTerminalMode(nextTerminalMode);
+    setCliPromptOptions(null);
+    try {
+      window.localStorage.setItem(TERMINAL_MODE_STORAGE_KEY, nextTerminalMode ? '1' : '0');
+    } catch {
+      // Not remembered; the switch still works for this page.
+    }
+  }, []);
+
   const handleToggleBypassPermissions = useCallback(() => {
     setBypassPermissions((enabled) => !enabled);
     // The flag only applies at launch, so a running CLI must be restarted.
@@ -276,7 +310,9 @@ export default function Shell({
     );
   }
 
-  const readyDescription = isPlainShell
+  const readyDescription = terminalMode
+    ? t('shell.terminalMode.open', { defaultValue: 'Open a terminal in {{projectName}}', projectName: selectedProject.displayName })
+    : isPlainShell
     ? t('shell.runCommand', {
         command: initialCommand || t('shell.defaultCommand'),
         projectName: selectedProject.displayName,
@@ -285,7 +321,9 @@ export default function Shell({
       ? t('shell.resumeSession', { displayName: sessionDisplayNameLong })
       : t('shell.startSession');
 
-  const connectingDescription = isPlainShell
+  const connectingDescription = terminalMode
+    ? t('shell.terminalMode.open', { defaultValue: 'Open a terminal in {{projectName}}', projectName: selectedProject.displayName })
+    : isPlainShell
     ? t('shell.runCommand', {
         command: initialCommand || t('shell.defaultCommand'),
         projectName: selectedProject.displayName,
@@ -315,13 +353,22 @@ export default function Shell({
         restartLabel={t('shell.actions.restart')}
         restartTitle={t('shell.actions.restartTitle')}
         disableRestart={isRestarting || !isInitialized}
-        showBypassToggle={shellProvider === 'claude'}
+        showBypassToggle={shellProvider === 'claude' && !terminalMode}
         bypassEnabled={bypassPermissions}
         onToggleBypass={handleToggleBypassPermissions}
         bypassLabel={t('shell.actions.bypass')}
         bypassTitle={t(
           bypassPermissions ? 'shell.actions.bypassOnTitle' : 'shell.actions.bypassOffTitle',
         )}
+        modeSwitch={allowTerminalMode && !isPlainShell
+          ? {
+            terminalMode,
+            onChange: handleTerminalModeChange,
+            agentLabel: PROVIDER_LABELS[shellProvider] ?? 'CLI',
+            terminalLabel: t('shell.terminalMode.label', { defaultValue: 'Terminal' }),
+            groupLabel: t('shell.terminalMode.group', { defaultValue: 'Shell mode' }),
+          }
+          : null}
       />
 
       <div className="relative flex-1 overflow-hidden p-2">

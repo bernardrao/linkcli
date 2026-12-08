@@ -243,7 +243,12 @@
     "resumeSession": "恢復工作階段：{{displayName}}...",
     "runCommand": "在 {{projectName}} 中執行 {{command}}",
     "startCli": "在 {{projectName}} 中啟動 Claude CLI",
-    "defaultCommand": "指令"
+    "defaultCommand": "指令",
+    "terminalMode": {
+      "label": "終端機",
+      "group": "Shell 模式",
+      "open": "在 {{projectName}} 中開啟終端機"
+    }
   },
   "claudeStatus": {
     "actions": {

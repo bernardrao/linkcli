@@ -20,6 +20,7 @@ type UseShellConnectionOptions = {
   selectedSessionRef: MutableRefObject<ProjectSession | null | undefined>;
   initialCommandRef: MutableRefObject<string | null | undefined>;
   isPlainShellRef: MutableRefObject<boolean>;
+  terminalModeRef: MutableRefObject<boolean>;
   bypassPermissionsRef: MutableRefObject<boolean>;
   isDarkModeRef: MutableRefObject<boolean>;
   onProcessCompleteRef: MutableRefObject<((exitCode: number) => void) | null | undefined>;
@@ -47,6 +48,7 @@ export function useShellConnection({
   selectedSessionRef,
   initialCommandRef,
   isPlainShellRef,
+  terminalModeRef,
   bypassPermissionsRef,
   isDarkModeRef,
   onProcessCompleteRef,
@@ -165,16 +167,19 @@ export function useShellConnection({
             const forceRestart = forceRestartOnInitRef.current;
             forceRestartOnInitRef.current = false;
 
+            const isTerminal = terminalModeRef.current;
+            const isPlain = isPlainShellRef.current || isTerminal;
             sendSocketMessage(socket, {
               type: 'init',
               projectPath: currentProject.fullPath || currentProject.path || '',
-              sessionId: isPlainShellRef.current ? null : selectedSessionRef.current?.id || null,
-              hasSession: isPlainShellRef.current ? false : Boolean(selectedSessionRef.current),
-              provider: isPlainShellRef.current ? 'plain-shell' : (selectedSessionRef.current?.__provider || readSelectedProvider()),
+              sessionId: isPlain ? null : selectedSessionRef.current?.id || null,
+              hasSession: isPlain ? false : Boolean(selectedSessionRef.current),
+              provider: isPlain ? 'plain-shell' : (selectedSessionRef.current?.__provider || readSelectedProvider()),
               cols: currentTerminal.cols,
               rows: currentTerminal.rows,
-              initialCommand: initialCommandRef.current,
-              isPlainShell: isPlainShellRef.current,
+              initialCommand: isTerminal ? null : initialCommandRef.current,
+              isPlainShell: isPlain,
+              terminal: isTerminal,
               forceRestart,
               // Launch-time flag: bypass mode can only join the CLI's
               // shift+tab cycle when claude starts with it.
@@ -222,6 +227,7 @@ export function useShellConnection({
       isPlainShellRef,
       selectedProjectRef,
       selectedSessionRef,
+      terminalModeRef,
       terminalRef,
       wsRef,
     ],

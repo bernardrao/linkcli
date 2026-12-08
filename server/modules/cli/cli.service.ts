@@ -173,6 +173,8 @@ Environment Variables:
   HTTPS_CERT_FILE     Use your own certificate (full-chain PEM) instead of the generated one;
                       renewals are picked up within an hour
   HTTPS_KEY_FILE      Private key (PEM) for HTTPS_CERT_FILE
+  TERMINAL_AUTH       Shell tab Terminal mode: os (default) asks for the OS password
+                      first (su, or login when running as root); none skips it
 
 Documentation:
   ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}
