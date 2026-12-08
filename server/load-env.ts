@@ -37,7 +37,11 @@ try {
     }
   });
 } catch (e: any) {
-  console.error('No .env file found or error reading it:', e.message);
+  // No .env is the normal case (settings come from the environment); only a
+  // file that exists but cannot be read is worth a line.
+  if (e?.code !== 'ENOENT') {
+    console.error('Could not read the .env file:', e.message);
+  }
 }
 
 // Settle the per-user data folder (~/.linkcli, copied once from ~/.cloudcli)
