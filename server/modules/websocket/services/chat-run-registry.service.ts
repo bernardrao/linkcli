@@ -1,5 +1,6 @@
 import { sessionsDb } from '@/modules/database/index.js';
 import { ChatSessionWriter } from '@/modules/websocket/services/chat-session-writer.service.js';
+import { trackPendingInput } from '@/modules/websocket/services/pending-input.service.js';
 import { broadcastSessionUpserted } from '@/modules/websocket/services/session-upsert-broadcast.service.js';
 import type {
   LLMProvider,
@@ -126,6 +127,9 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
     evictRunLater(run);
     notifyRunSettled(run.appSessionId);
   }
+
+  // Every page, not only this run's subscribers, learns what is waiting for the user.
+  trackPendingInput(outbound);
 
   run.events.push(outbound);
   if (run.events.length > MAX_BUFFERED_EVENTS_PER_RUN) {

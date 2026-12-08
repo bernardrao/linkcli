@@ -30,6 +30,7 @@ import type {
   SideQuestionRuntime,
 } from '@/shared/types.js';
 import { parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
+import { sendPendingInputSnapshot } from '@/modules/websocket/services/pending-input.service.js';
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -918,6 +919,8 @@ export function handleChatConnection(
 ): void {
   console.log('[INFO] Chat WebSocket connected');
   connectedClients.add(ws);
+  // What already waits for the user, so a page opened later still alerts.
+  sendPendingInputSnapshot(ws);
 
   const userId = readRequestUserId(request);
 

@@ -6,6 +6,8 @@ import type { AppTab, ProjectSession } from '@/shared/types';
 import { cn } from '@/shared/utils';
 import { usePaletteOps } from '@/modules/command-palette';
 import MobileMenuButton from '@/modules/project-workspace/MobileMenuButton';
+import { filterUnseenPendingInputs } from '@/modules/project-workspace/PendingInputAlerts';
+import { usePendingInputs } from '@/modules/project-workspace/context/PendingInputContext';
 import WorkspaceConnectionStatus from '@/modules/project-workspace/WorkspaceConnectionStatus';
 import WorkspaceTabs from '@/modules/project-workspace/WorkspaceTabs';
 import WorkspaceTitle from '@/modules/project-workspace/WorkspaceTitle';
@@ -39,6 +41,7 @@ export default function WorkspaceHeader({
 }: WorkspaceHeaderProps) {
   const { t } = useTranslation();
   const paletteOps = usePaletteOps();
+  const pendingInputCount = filterUnseenPendingInputs(usePendingInputs(), activeTab, selectedSession?.id).length;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -122,6 +125,7 @@ export default function WorkspaceHeader({
             shouldShowTasksTab={shouldShowTasksTab}
             shouldShowBrowserTab={shouldShowBrowserTab}
             layout="menu"
+            pendingInputCount={pendingInputCount}
           />
         </div>
       </header>
@@ -159,6 +163,7 @@ export default function WorkspaceHeader({
                 setActiveTab={setActiveTab}
                 shouldShowTasksTab={shouldShowTasksTab}
                 shouldShowBrowserTab={shouldShowBrowserTab}
+                pendingInputCount={pendingInputCount}
               />
             </div>
             {canScrollRight && (

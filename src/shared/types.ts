@@ -261,6 +261,20 @@ export type SessionActivitySnapshot = {
 //----------------- REALTIME TRANSPORT ------------
 
 /**
+ * A request one of the user's sessions is waiting on (a tool permission,
+ * AskUserQuestion, an MCP elicitation), as announced to every open page by
+ * the server's `input_pending` frames. Used by the project-workspace module
+ * for the header badge and the "needs your input" pop-up; the answer itself
+ * is still given in that session's chat.
+ */
+export type PendingInputItem = {
+  requestId: string;
+  sessionId: string;
+  provider: string;
+  toolName: string;
+};
+
+/**
  * One frame received from the chat websocket. The server guarantees every
  * frame carries a `kind` (provider message kinds plus gateway kinds such as
  * `chat_subscribed`, `session_upserted`, `loading_progress`,

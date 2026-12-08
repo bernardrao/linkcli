@@ -433,5 +433,17 @@
     "taskRowNotLoaded": "此任务在本次对话中较早时已启动，点击加载",
     "taskOfAgent": "由本次会话中的某个智能体启动"
   },
-  "cancel": "取消"
+  "cancel": "取消",
+  "inputAlert": {
+    "title": "等待你处理",
+    "region": "等待你处理",
+    "aSession": "某个会话",
+    "question": "有问题要问你",
+    "elicitation": "需要你提供信息",
+    "permission": "请求使用 {{tool}}，需要你批准",
+    "go": "去处理",
+    "later": "稍后",
+    "more": "还有 {{count}} 条",
+    "badge": "{{count}} 项等待你处理"
+  }
 }

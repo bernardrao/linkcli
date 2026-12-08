@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { PaletteOpsProvider } from '@/modules/command-palette';
+import { PendingInputProvider } from '@/modules/project-workspace/context/PendingInputContext';
 import { ProjectsStateProvider } from '@/modules/project-workspace/context/ProjectsStateContext';
 import {
   SessionProtectionProvider,
@@ -42,12 +43,14 @@ function ProjectWorkspaceRouteContent() {
       isMobile={isMobile}
       isSessionProcessing={isSessionProcessing}
     >
-      <ProjectWorkspaceShell
-        isMobile={isMobile}
-        ws={ws}
-        sendMessage={sendMessage}
-        navigate={navigate}
-      />
+      <PendingInputProvider subscribe={subscribe}>
+        <ProjectWorkspaceShell
+          isMobile={isMobile}
+          ws={ws}
+          sendMessage={sendMessage}
+          navigate={navigate}
+        />
+      </PendingInputProvider>
     </ProjectsStateProvider>
   );
 }

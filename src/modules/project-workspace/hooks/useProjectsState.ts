@@ -793,6 +793,8 @@ export function useProjectsState({
         && event.kind !== 'stream_end'
         && event.kind !== 'permission_resolved'
         && event.kind !== 'permission_cancelled'
+        // A request being answered or dropped is not new activity either.
+        && event.kind !== 'input_cleared'
         && event.kind !== 'websocket_reconnected'
       ) {
         markSessionAttention(eventSessionId);

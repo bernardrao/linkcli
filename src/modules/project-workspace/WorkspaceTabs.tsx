@@ -18,7 +18,23 @@ type WorkspaceTabsProps = {
    * trigger that opens a dropdown, so on a phone they fit on the title row.
    */
   layout?: 'bar' | 'menu';
+  /** Requests waiting for the user that are not on screen; badges the Chat tab (and the phone menu's trigger). */
+  pendingInputCount?: number;
 };
+
+/** The amber count shown next to the Chat tab while requests wait for the user. */
+function PendingInputBadge({ count, label }: { count: number; label: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className="inline-flex h-4 min-w-4 shrink-0 animate-pulse items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white"
+      aria-label={label}
+      title={label}
+    >
+      {count}
+    </span>
+  );
+}
 
 type BuiltInTab = {
   kind: 'builtin';
@@ -78,6 +94,8 @@ type WorkspaceTabsMenuProps = {
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
   getLabel: (tab: TabDefinition) => string;
   menuLabel: string;
+  pendingInputCount: number;
+  pendingInputLabel: string;
 };
 
 /** The phone layout: one trigger showing the active tab's icon, opening a dropdown of every tab. */
@@ -88,6 +106,8 @@ function WorkspaceTabsMenu({
   setActiveTab,
   getLabel,
   menuLabel,
+  pendingInputCount,
+  pendingInputLabel,
 }: WorkspaceTabsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -161,6 +181,7 @@ function WorkspaceTabsMenu({
         )}
       >
         <TabIcon tab={activeDefinition} className="h-4 w-4 shrink-0" strokeWidth={2.2} />
+        <PendingInputBadge count={pendingInputCount} label={pendingInputLabel} />
         <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
       </button>
 
@@ -192,6 +213,7 @@ function WorkspaceTabsMenu({
                 >
                   <TabIcon tab={tab} className="h-4 w-4 shrink-0" strokeWidth={isActive ? 2.2 : 1.8} />
                   <span className="min-w-0 flex-1 truncate">{getLabel(tab)}</span>
+                  {tab.id === 'chat' && <PendingInputBadge count={pendingInputCount} label={pendingInputLabel} />}
                   {isActive && <Check className="h-4 w-4 shrink-0 text-primary" />}
                 </button>
               </Fragment>
@@ -210,6 +232,7 @@ export default function WorkspaceTabs({
   shouldShowTasksTab,
   shouldShowBrowserTab,
   layout = 'bar',
+  pendingInputCount = 0,
 }: WorkspaceTabsProps) {
   const { t, i18n } = useTranslation(['common', 'settings']);
   const { plugins } = usePlugins();
@@ -233,6 +256,7 @@ export default function WorkspaceTabs({
   const tabs: TabDefinition[] = [...builtInTabs, ...pluginTabs];
   const getLabel = (tab: TabDefinition) => (tab.kind === 'builtin' ? t(tab.labelKey) : tab.label);
   const menuLabel = t('tabs.views', { defaultValue: 'Workspace views' });
+  const pendingInputLabel = t('inputAlert.badge', { defaultValue: '{{count}} waiting for your input', count: pendingInputCount });
 
   if (layout === 'menu') {
     return (
@@ -243,6 +267,8 @@ export default function WorkspaceTabs({
         setActiveTab={setActiveTab}
         getLabel={getLabel}
         menuLabel={menuLabel}
+        pendingInputCount={pendingInputCount}
+        pendingInputLabel={pendingInputLabel}
       />
     );
   }
@@ -296,6 +322,7 @@ export default function WorkspaceTabs({
                 <span className={`${isActive ? 'inline max-w-28' : 'hidden'} truncate sm:max-w-36 lg:inline`}>
                   {displayLabel}
                 </span>
+                {tab.id === 'chat' && <PendingInputBadge count={pendingInputCount} label={pendingInputLabel} />}
               </Pill>
             </Tooltip>
           </Fragment>

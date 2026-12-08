@@ -433,5 +433,17 @@
     "taskRowNotLoaded": "Launched earlier in this conversation; click to load it",
     "taskOfAgent": "Launched by one of this session's agents"
   },
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "inputAlert": {
+    "title": "Waiting for your input",
+    "region": "Waiting for your input",
+    "aSession": "A session",
+    "question": "has a question for you",
+    "elicitation": "needs information from you",
+    "permission": "wants permission to use {{tool}}",
+    "go": "Go",
+    "later": "Later",
+    "more": "+{{count}} more",
+    "badge": "{{count}} waiting for your input"
+  }
 }

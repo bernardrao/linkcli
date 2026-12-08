@@ -271,5 +271,17 @@
       "resizeSidebar": "調整側邊欄寬度"
     },
     "releaseUpgradeHint": "下載新版本，按原來的方式安裝（deb 套件：sudo apt install ./vlink-server_<版本>_amd64.deb）。"
+  },
+  "inputAlert": {
+    "title": "等待你處理",
+    "region": "等待你處理",
+    "aSession": "某個工作階段",
+    "question": "有問題要問你",
+    "elicitation": "需要你提供資訊",
+    "permission": "請求使用 {{tool}}，需要你核准",
+    "go": "前往處理",
+    "later": "稍後",
+    "more": "還有 {{count}} 則",
+    "badge": "{{count}} 項等待你處理"
   }
 }

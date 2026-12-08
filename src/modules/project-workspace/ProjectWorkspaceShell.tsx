@@ -3,6 +3,7 @@ import { memo } from 'react';
 import ProjectEffects from '@/modules/project-workspace/controllers/ProjectEffects';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
 import ProjectCommandPalette from '@/modules/project-workspace/ProjectCommandPalette';
+import PendingInputAlerts from '@/modules/project-workspace/PendingInputAlerts';
 import ProjectMainRegion from '@/modules/project-workspace/ProjectMainRegion';
 import ProjectQuickSettingsRegion from '@/modules/project-workspace/ProjectQuickSettingsRegion';
 import ProjectSidebarRegion from '@/modules/project-workspace/ProjectSidebarRegion';
@@ -32,6 +33,7 @@ function ProjectWorkspaceShell({
       </div>
 
       <ProjectCommandPalette />
+      <PendingInputAlerts navigate={navigate} />
       {/* Last flex child on purpose: when pinned it docks to the right of the main region. */}
       <ProjectQuickSettingsRegion />
     </div>
