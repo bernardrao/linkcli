@@ -212,45 +212,46 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
     }
   }
 
-  // ----- the session: the one named, or a new one in the project
-  try {
-    if (!sessionId) {
-      if (!options.projectPath) {
-        output.write(style.red('Name a session (linkcli attach <session-id>) or a project (--project <path>).\n'));
-        rl.close();
-        return 1;
-      }
-      const created = await api('POST', '/api/providers/sessions', { provider, projectPath: options.projectPath });
-      sessionId = created.data?.sessionId ?? null;
-      if (!sessionId) {
-        throw new Error('the server did not return a session id');
-      }
-    }
-    const details = (await api('GET', `/api/providers/sessions/${encodeURIComponent(sessionId)}`)).data ?? {};
-    provider = details.provider || provider;
-    const title = [details.project?.displayName, details.summary].filter(Boolean).join(' · ') || sessionId;
-    output.write(`${style.bold('LinkCli')} ${style.dim('·')} ${title} ${style.dim(`(${provider})`)}\n`);
-    output.write(style.dim('Shared live with the web page. Enter sends; while a turn runs it steers it. Ctrl-C stops a turn, Ctrl-D quits.\n'));
-
-    const history = (await api('GET', `/api/providers/sessions/${encodeURIComponent(sessionId)}/messages?limit=${HISTORY_ON_ATTACH}`)).data ?? {};
-    const messages: AnyRecord[] = Array.isArray(history.messages) ? history.messages : [];
-    if (messages.length > 0) {
-      output.write(style.dim('── earlier ──\n'));
-      for (const message of messages) {
-        if (message.kind === 'text' && message.role === 'user') {
-          output.write(`${style.cyan('›')} ${oneLine(message.content, 400)}\n`);
-        } else if (message.kind === 'text' && message.role === 'assistant') {
-          output.write(`${message.content}\n`);
-        } else if (message.kind === 'tool_use') {
-          output.write(style.dim(`● ${message.toolName} ${describeToolInput(message.toolName, message.toolInput)}\n`));
-        }
-      }
-      output.write(style.dim('── now ──\n'));
-    }
-  } catch (error) {
-    output.write(style.red(`Could not open the session: ${(error as Error).message}\n`));
+  // ----- the session: the one named, or (on the first message) a new one in the project
+  if (!sessionId && !options.projectPath) {
+    output.write(style.red('Name a session (linkcli attach <session-id>) or a project (--project <path>).\n'));
     rl.close();
     return 1;
+  }
+  const helpLine = style.dim('Shared live with the web page. Enter sends; while a turn runs it steers it. Ctrl-C stops a turn, Ctrl-D quits.\n');
+  if (!sessionId) {
+    // Nothing is created until something is sent, so opening and closing
+    // the Shell tab never leaves empty sessions behind.
+    output.write(`${style.bold('LinkCli')} ${style.dim('·')} ${path.basename(options.projectPath ?? '')} ${style.dim(`(${provider}, new chat)`)}\n`);
+    output.write(helpLine);
+  } else {
+    try {
+      const details = (await api('GET', `/api/providers/sessions/${encodeURIComponent(sessionId)}`)).data ?? {};
+      provider = details.provider || provider;
+      const title = [details.project?.displayName, details.summary].filter(Boolean).join(' · ') || sessionId;
+      output.write(`${style.bold('LinkCli')} ${style.dim('·')} ${title} ${style.dim(`(${provider})`)}\n`);
+      output.write(helpLine);
+
+      const history = (await api('GET', `/api/providers/sessions/${encodeURIComponent(sessionId)}/messages?limit=${HISTORY_ON_ATTACH}`)).data ?? {};
+      const messages: AnyRecord[] = Array.isArray(history.messages) ? history.messages : [];
+      if (messages.length > 0) {
+        output.write(style.dim('── earlier ──\n'));
+        for (const message of messages) {
+          if (message.kind === 'text' && message.role === 'user') {
+            output.write(`${style.cyan('›')} ${oneLine(message.content, 400)}\n`);
+          } else if (message.kind === 'text' && message.role === 'assistant') {
+            output.write(`${message.content}\n`);
+          } else if (message.kind === 'tool_use') {
+            output.write(style.dim(`● ${message.toolName} ${describeToolInput(message.toolName, message.toolInput)}\n`));
+          }
+        }
+        output.write(style.dim('── now ──\n'));
+      }
+    } catch (error) {
+      output.write(style.red(`Could not open the session: ${(error as Error).message}\n`));
+      rl.close();
+      return 1;
+    }
   }
 
   const send = (frame: AnyRecord) => {
@@ -355,6 +356,10 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
     switch (event.kind) {
       case 'chat_subscribed': {
         if (event.isProcessing && !isRunning) {
+          // A turn started elsewhere: its events are numbered from 1 again.
+          if (typeof event.lastSeq !== 'number') {
+            lastSeq = 0;
+          }
           isRunning = true;
           refreshPrompt();
         } else if (!event.isProcessing && isRunning && typeof event.lastSeq === 'number') {
@@ -437,6 +442,9 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
         flushStream();
         streamedText = '';
         isRunning = false;
+        // The next run numbers its events from 1; a reconnect during it must
+        // not ask for "after seq N" of this one.
+        lastSeq = 0;
         questions.splice(0, questions.length);
         printLines(style.dim(event.aborted ? '── stopped ──' : '── done ──'));
         return;
@@ -445,12 +453,16 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
   };
 
   // ----- connection, kept open across server restarts
+  let afterOpen: Array<() => void> = [];
   const connect = () => {
     const wsUrl = `${options.serverUrl.replace(/^http/, 'ws')}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
     const nextSocket = new WebSocket(wsUrl);
     socket = nextSocket;
     nextSocket.on('open', () => {
       nextSocket.send(JSON.stringify({ type: 'chat.subscribe', sessions: [{ sessionId, lastSeq, watch: true }] }));
+      const pending = afterOpen;
+      afterOpen = [];
+      pending.forEach((action) => action());
     });
     nextSocket.on('message', (raw) => {
       try {
@@ -470,7 +482,38 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
       // 'close' follows and schedules the retry.
     });
   };
-  connect();
+  if (sessionId) {
+    connect();
+  }
+
+  // The first message of a new chat: create the session, then connect and send.
+  let creatingSession = false;
+  const startNewSession = async (content: string) => {
+    if (creatingSession) {
+      return;
+    }
+    creatingSession = true;
+    try {
+      const created = await api('POST', '/api/providers/sessions', {
+        provider,
+        projectPath: options.projectPath,
+        initialMessage: content,
+      });
+      sessionId = created.data?.sessionId ?? null;
+      if (!sessionId) {
+        throw new Error('the server did not return a session id');
+      }
+      afterOpen.push(() => {
+        send({ type: 'chat.send', sessionId, content, useSessionSettings: true, options: {} });
+      });
+      isRunning = true;
+      connect();
+    } catch (error) {
+      printLines(style.red(`Could not start the chat: ${(error as Error).message}`));
+    } finally {
+      creatingSession = false;
+    }
+  };
 
   // ----- input
   rl.setPrompt(promptText());
@@ -493,6 +536,13 @@ export async function runChatTerminalClient(options: ChatTerminalOptions): Promi
     }
     if (content === '/stop') {
       send({ type: 'chat.abort', sessionId });
+      return;
+    }
+    if (!sessionId) {
+      readline.moveCursor(output, 0, -1);
+      readline.clearLine(output, 0);
+      printLines(`${style.cyan('›')} ${content}`);
+      void startNewSession(content);
       return;
     }
     if (isRunning) {
