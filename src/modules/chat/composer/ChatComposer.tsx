@@ -338,12 +338,12 @@ export default function ChatComposer({
         <div className="pointer-events-none absolute inset-x-2 bottom-full z-10 translate-y-px bg-transparent sm:inset-x-4">
           <div className="chat-content-width mx-auto flex items-end gap-2">
             <div className="min-w-0 flex-1">
-              <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
+              <ActivityIndicator activity={activity} isInputFocused={isInputFocused} />
             </div>
-            {/* Phones keep the Claude usage button at the right of the status row
-                (where desktop shows Stop), so the footer below stays one row. */}
+            {/* The Claude usage button sits at the right of the status row on
+                every screen; stopping a turn is the send button's job (or Esc). */}
             {showUsageMenu && (
-              <div className="pointer-events-auto mb-1.5 shrink-0 md:hidden">
+              <div className="pointer-events-auto mb-1.5 shrink-0">
                 <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} />
               </div>
             )}
@@ -559,12 +559,8 @@ export default function ChatComposer({
               <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
             )}
 
-            {showUsageMenu ? (
-              // Phones show the usage menu in the status row above the input instead.
-              <div className="hidden md:contents">
-                <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} layout="menu" planUsage={planUsage} menuAlign="left" />
-              </div>
-            ) : (
+            {/* Claude's usage button lives in the status row above the input. */}
+            {!showUsageMenu && (
               <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
             )}
 

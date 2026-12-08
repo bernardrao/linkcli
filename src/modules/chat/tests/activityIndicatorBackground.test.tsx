@@ -35,8 +35,7 @@ const backgroundActivity = (tasks: BackgroundTaskSummary[]): SessionActivity => 
 });
 
 test('a background-only session names its workflow, counts from its start and offers no Stop', () => {
-  const onAbort = vi.fn();
-  const { container } = render(<ActivityIndicator activity={backgroundActivity([task()])} onAbort={onAbort} />);
+  const { container } = render(<ActivityIndicator activity={backgroundActivity([task()])} />);
 
   assert.match(container.textContent ?? '', /Background work…/);
   assert.match(container.textContent ?? '', /Workflow frontend-architecture-audit/);
@@ -73,15 +72,12 @@ test('an agent and a command are named by what they were asked to do; several ta
   assert.doesNotMatch(nested.container.textContent ?? '', /2 tasks/);
 });
 
-test('a response in flight still shows the Stop button and the primary dot', () => {
+test('a response in flight shows the primary dot and leaves stopping to the send button', () => {
   const { container } = render(
-    <ActivityIndicator
-      activity={{ statusText: 'Thinking', canInterrupt: true, startedAt: Date.now() }}
-      onAbort={() => {}}
-    />,
+    <ActivityIndicator activity={{ statusText: 'Thinking', canInterrupt: true, startedAt: Date.now() }} />,
   );
 
-  assert.ok(screen.getByRole('button', { name: 'Stop' }));
+  assert.equal(screen.queryByRole('button', { name: 'Stop' }), null);
   assert.ok(container.querySelector('.bg-primary'));
   assert.equal(container.querySelector('.bg-purple-500'), null);
 });

@@ -8,7 +8,6 @@ import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils
 
 type ActivityIndicatorProps = {
   activity: SessionActivity | null;
-  onAbort?: () => void;
   isInputFocused?: boolean;
 };
 
@@ -45,7 +44,7 @@ function describeBackgroundTasks(allTasks: BackgroundTaskSummary[], t: TFunction
  * Rendered by chat's ChatComposer above the input so the user can see and
  * interrupt the in-flight turn without leaving the composer.
  */
-export default function ActivityIndicator({ activity, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
+export default function ActivityIndicator({ activity, isInputFocused = false }: ActivityIndicatorProps) {
   const { t } = useTranslation('chat');
   const [renderedActivity, setRenderedActivity] = useState<SessionActivity | null>(activity);
   const [isExiting, setIsExiting] = useState(false);
@@ -121,24 +120,6 @@ export default function ActivityIndicator({ activity, onAbort, isInputFocused = 
           <span className="shrink-0 tabular-nums text-muted-foreground/60">{elapsedLabel}</span>
         </div>
 
-        {renderedActivity.canInterrupt && onAbort && (
-          // Not on phones: the composer's own button already turns into Stop
-          // during a turn, and a second one right above it is easy to hit by mistake.
-          <button
-            type="button"
-            onClick={onAbort}
-            className={`${tabSurfaceClassName} pointer-events-auto gap-1.5 text-muted-foreground hover:bg-card hover:text-destructive max-md:hidden`}
-            aria-label={t('claudeStatus.stop', { defaultValue: 'Stop' })}
-          >
-            <svg className="h-2.5 w-2.5 fill-current" viewBox="0 0 24 24" aria-hidden>
-              <rect x="5" y="5" width="14" height="14" rx="2" />
-            </svg>
-            <span>{t('claudeStatus.stop', { defaultValue: 'Stop' })}</span>
-            <kbd className="hidden rounded border border-border/60 px-1 text-[10px] text-muted-foreground/70 sm:inline-block">
-              esc
-            </kbd>
-          </button>
-        )}
       </div>
     </div>
   );
