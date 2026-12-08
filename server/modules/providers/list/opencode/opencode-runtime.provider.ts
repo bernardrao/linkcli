@@ -135,17 +135,16 @@ const readTimeoutFromEnv = (name: string, fallback: number): number => {
 };
 
 /**
- * Unanswered permission prompts are rejected after this long (0 waits), the
- * same default the Claude runtime uses, so a run nobody watches does not hold
- * its server forever.
+ * Unanswered permission prompts are rejected after this long; 0 (the default,
+ * as in the Claude runtime) waits until the user answers or the run is stopped.
  */
-const TOOL_APPROVAL_TIMEOUT_MS = readTimeoutFromEnv('OPENCODE_TOOL_APPROVAL_TIMEOUT_MS', 55_000);
+const TOOL_APPROVAL_TIMEOUT_MS = readTimeoutFromEnv('OPENCODE_TOOL_APPROVAL_TIMEOUT_MS', 0);
 
 /**
- * Unanswered questions are dismissed after this long (0 waits). Longer than
- * for permissions: a question usually needs thought, not just a yes or no.
+ * Unanswered questions are dismissed after this long; 0 (the default) waits
+ * until the user answers or the run is stopped.
  */
-const QUESTION_TIMEOUT_MS = readTimeoutFromEnv('OPENCODE_QUESTION_TIMEOUT_MS', 30 * 60_000);
+const QUESTION_TIMEOUT_MS = readTimeoutFromEnv('OPENCODE_QUESTION_TIMEOUT_MS', 0);
 
 /**
  * Upper bound on how many chats keep their "Always allow" approvals in memory.

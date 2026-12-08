@@ -136,7 +136,16 @@ const abortedSessionIds = new Set<string>();
 // entry, the abort flag, and all client-facing events belong to the new run.
 const supersededInstances = new WeakSet<ClaudeQuery>();
 
-const TOOL_APPROVAL_TIMEOUT_MS = parseInt(process.env.CLAUDE_TOOL_APPROVAL_TIMEOUT_MS ?? '', 10) || 55000;
+/**
+ * How long a permission prompt waits for an answer before it is refused.
+ * 0 (the default) waits until the user answers or the run is stopped: an
+ * unattended prompt must hold, not turn into a silent "denied" the agent then
+ * works around. CLAUDE_TOOL_APPROVAL_TIMEOUT_MS sets a limit in milliseconds.
+ */
+const TOOL_APPROVAL_TIMEOUT_MS = (() => {
+  const parsed = Number.parseInt(process.env.CLAUDE_TOOL_APPROVAL_TIMEOUT_MS ?? '', 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+})();
 
 // How long background work is allowed to keep running after a turn ends. This drives
 // two halves of the same behaviour:
