@@ -1,5 +1,5 @@
 {
-  "name": "@cloudcli-ai/cloudcli",
+  "name": "vlink-cli",
   "version": "1.37.11",
   "productName": "VLink Cli",
   "desktopName": "ai.cloudcli.desktop.desktop",
@@ -7,7 +7,7 @@
   "type": "module",
   "main": "dist-server/server/index.js",
   "bin": {
-    "cloudcli": "dist-server/server/modules/cli/cli.js"
+    "vlink": "dist-server/server/modules/cli/cli.js"
   },
   "files": [
     "electron/",

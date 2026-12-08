@@ -402,15 +402,15 @@ async function startServer() {
 
             console.log('');
             console.log(terminalTextStyles.dim('═'.repeat(63)));
-            console.log(`  ${terminalTextStyles.bright('CloudCLI Server - Ready')}`);
+            console.log(`  ${terminalTextStyles.bright('VLink Cli Server - Ready')}`);
             console.log(terminalTextStyles.dim('═'.repeat(63)));
             console.log('');
             console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright(PUBLIC_PROTOCOL + '://' + DISPLAY_HOST + ':' + SERVER_PORT)}`);
             if (httpsCredentials?.caCertPath) {
-                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /cloudcli-ca.crt)`);
+                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /vlink-ca.crt)`);
             }
             console.log(`${terminalTextStyles.info('[INFO]')} Installed at: ${terminalTextStyles.dim(appInstallPath)}`);
-            console.log(`${terminalTextStyles.tip('[TIP]')}  Run "cloudcli status" for full configuration details`);
+            console.log(`${terminalTextStyles.tip('[TIP]')}  Run "vlink status" for full configuration details`);
             console.log('');
 
             // OpenCode turn servers a killed CloudCLI process left behind keep
@@ -418,7 +418,7 @@ async function startServer() {
             void reapOrphanedOpenCodeServers()
                 .then((count) => {
                     if (count > 0) {
-                        console.log(`${terminalTextStyles.info('[INFO]')} Stopped ${count} OpenCode server(s) left running by an earlier CloudCLI process`);
+                        console.log(`${terminalTextStyles.info('[INFO]')} Stopped ${count} OpenCode server(s) left running by an earlier VLink Cli process`);
                     }
                 })
                 .catch((error) => {

@@ -174,7 +174,7 @@ function getMcpCommand(): { command: string; args: string[] } {
   }
 
   return {
-    command: 'cloudcli',
+    command: 'vlink',
     args: ['browser-use-mcp'],
   };
 }

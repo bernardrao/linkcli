@@ -42,42 +42,48 @@ VLink Cli 是一个网页界面，后台调用你本机装好并登录过的 `cl
 - 默认监听所有网卡（`0.0.0.0`），局域网能直接访问；桌面版默认也开放局域网。
 - 默认 HTTPS：自动生成本地 CA 和服务器证书，局域网设备导入一次 CA 就能用剪贴板、麦克风、安装为 PWA 这些需要安全连接的功能。其它机器用 http 访问会被跳转到 https；本机的 http 照常可用。不要 HTTPS 时加 `--http` 或设 `HTTPS=false`。
 - 打成单个可执行文件（内置 Node.js），也可以做成 Ubuntu 的 `.deb` 系统服务。
-- 一个卸载脚本，能把各种方式装的 CloudCLI 清理干净。
+- 一个卸载脚本，能把各种方式装的 VLink Cli（以及原版 CloudCLI）清理干净。
 
 ## 安装
 
-前提：运行 CloudCLI 的那个用户已经装好 `claude` 并登录过（`claude` 能在终端里正常用）。Codex 等其它 CLI 可选，同样自己装。
+前提：运行 VLink Cli 的那个用户已经装好 `claude` 并登录过（`claude` 能在终端里正常用）。Codex 等其它 CLI 可选，同样自己装。
 
 ### Ubuntu / Debian：deb 系统服务（推荐）
 
 适用于 x86_64、glibc 2.28 以上（Ubuntu 20.04+、Debian 10+）。
 
 ```bash
-sudo apt install ./cloudcli-server_<版本>_amd64.deb
+sudo apt install ./vlink-server_<版本>_amd64.deb
 ```
 
-用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `cloudcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
+用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `vlink-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
 
-服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/cloudcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart cloudcli-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
+服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/vlink-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart vlink-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
 
 常用命令：
 
 ```bash
-systemctl status cloudcli-server          # 状态
-journalctl -u cloudcli-server -f          # 日志
-sudo systemctl restart cloudcli-server    # 改完设置后重启
+systemctl status vlink-server          # 状态
+journalctl -u vlink-server -f          # 日志
+sudo systemctl restart vlink-server    # 改完设置后重启
 ```
+
+#### 从 cloudcli-server 升级
+
+直接 `sudo apt install ./vlink-server_<版本>_amd64.deb`：apt 会卸掉旧的 `cloudcli-server`，新服务沿用原来的运行用户，`/etc/default/cloudcli` 里生效的设置会追加到 `/etc/default/vlink`（旧文件原样保留）。
+
+数据目录从 `~/.cloudcli` 换成了 `~/.vlink`：新版第一次启动时把 `~/.cloudcli` 整个复制过去（程序解压缓存 `runtime/` 除外），旧目录不动，确认没问题后可以自己删掉。证书也一起复制，已经导入过 CA 的设备不用重新导入。
 
 ### 单个可执行文件
 
 不想装包时，直接运行：
 
 ```bash
-chmod +x cloudcli-linux-x64
-./cloudcli-linux-x64 start               # 加 --port 3001、--http 等参数
+chmod +x vlink-linux-x64
+./vlink-linux-x64 start               # 加 --port 3001、--http 等参数
 ```
 
-第一次启动会把程序解压到 `~/.cloudcli/runtime/`，之后启动直接复用。
+第一次启动会把程序解压到 `~/.vlink/runtime/`，之后启动直接复用。
 
 ### 从源码运行
 
@@ -91,7 +97,7 @@ npm run server            # 或 node dist-server/server/modules/cli/cli.js start
 
 ## 配置
 
-deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自己的 `~/.cloudcli/.env`：
+deb 服务的设置在 `/etc/default/vlink`，每个用户也可以写在自己的 `~/.vlink/.env`：
 
 | 变量 | 说明 | 默认 |
 |---|---|---|
@@ -101,11 +107,11 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 | `HTTPS_HOSTS` | 证书额外包含的域名或 IP，逗号分隔 | 自动包含本机名和所有网卡 IP |
 | `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | 改用你自己的证书（见下） | — |
 | `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
-| `DATABASE_PATH` | 账号数据库位置 | `~/.cloudcli/auth.db` |
+| `DATABASE_PATH` | 账号数据库位置 | `~/.vlink/auth.db` |
 
 ### HTTPS 证书
 
-证书在第一次启动时生成在 `~/.cloudcli/tls/`，也可以从 `https://<IP>:3001/cloudcli-ca.crt` 下载。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
+证书在第一次启动时生成在 `~/.vlink/tls/`，也可以从 `https://<IP>:3001/vlink-ca.crt` 下载。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
 
 - **iPhone / iPad**：用 AirDrop 或邮件发过去，打开后安装描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」里打开对它的完全信任。
 - **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书。
@@ -115,24 +121,24 @@ deb 服务的设置在 `/etc/default/cloudcli`，每个用户也可以写在自�
 
 ### 用自己的证书（acme.sh、certbot 等）
 
-有自己域名的证书时，设备不用导入任何东西。在 `/etc/default/cloudcli` 或 `~/.cloudcli/.env` 里写：
+有自己域名的证书时，设备不用导入任何东西。在 `/etc/default/vlink` 或 `~/.vlink/.env` 里写：
 
 ```bash
-HTTPS_CERT_FILE=/home/me/.cloudcli/tls/fullchain.pem   # 要带中间证书的 fullchain
-HTTPS_KEY_FILE=/home/me/.cloudcli/tls/privkey.pem
+HTTPS_CERT_FILE=/home/me/.vlink/tls/fullchain.pem   # 要带中间证书的 fullchain
+HTTPS_KEY_FILE=/home/me/.vlink/tls/privkey.pem
 ```
 
 - 两个文件要让运行服务的那个用户能读。
 - 证书续期后（包括从别的机器同步过来），服务一小时内自动换上新证书，不用重启；文件只写了一半、证书和私钥对不上时会继续用旧的，日志里有警告。
-- 访问时要用证书上的域名（`https://cloudcli.example.com:3001`），并让这个域名在局域网里解析到这台机器（路由器 DNS 或 hosts）；直接用 IP 访问会提示证书不匹配。
-- 用自己的证书时，`/cloudcli-ca.crt` 不再提供下载。
+- 访问时要用证书上的域名（`https://vlink.example.com:3001`），并让这个域名在局域网里解析到这台机器（路由器 DNS 或 hosts）；直接用 IP 访问会提示证书不匹配。
+- 用自己的证书时，`/vlink-ca.crt` 不再提供下载。
 
 acme.sh 在别的机器上签发时，可以用它的 `--install-cert` 加 `--reloadcmd` 把新证书拷过来，比如：
 
 ```bash
-acme.sh --install-cert -d cloudcli.example.com \
+acme.sh --install-cert -d vlink.example.com \
   --fullchain-file /tmp/fullchain.pem --key-file /tmp/privkey.pem \
-  --reloadcmd "scp /tmp/fullchain.pem /tmp/privkey.pem me@这台机器:~/.cloudcli/tls/"
+  --reloadcmd "scp /tmp/fullchain.pem /tmp/privkey.pem me@这台机器:~/.vlink/tls/"
 ```
 
 ## 使用提示
@@ -148,24 +154,24 @@ bash scripts/uninstall.sh --dry-run     # 先看会删什么
 bash scripts/uninstall.sh               # 确认后删除；-y 跳过确认
 ```
 
-以安装 CloudCLI 的那个用户运行，**不要加 sudo**，需要 root 的步骤脚本会自己调用 sudo。它会清理：
+以安装 VLink Cli 的那个用户运行，**不要加 sudo**，需要 root 的步骤脚本会自己调用 sudo。它会清理：
 
 - 正在运行的服务进程、systemd / pm2 服务；
-- npm 全局包（`@cloudcli-ai/cloudcli` 和旧名 `@siteboon/claude-code-ui`）、单文件程序、deb 包、桌面版；
-- 数据目录 `~/.cloudcli`、`~/.claude-code-ui`（加 `--keep-data` 保留）；
-- CloudCLI 加进 Claude / Codex / Cursor / OpenCode 配置里的浏览器 MCP 条目（改之前会备份原文件）。
+- npm 全局包（`vlink-cli`、原版的 `@cloudcli-ai/cloudcli` 和旧名 `@siteboon/claude-code-ui`）、单文件程序、deb 包、桌面版；
+- 数据目录 `~/.vlink`、`~/.cloudcli`、`~/.claude-code-ui`（加 `--keep-data` 保留）；
+- VLink Cli 加进 Claude / Codex / Cursor / OpenCode 配置里的浏览器 MCP 条目（改之前会备份原文件）。
 
 它**不会**动 Claude Code、Codex 本身和它们的数据（`~/.claude`、`~/.codex`），也不会卸载 Node.js。源码目录用 `--source-dir <目录>` 一并删除。
 
-只想卸掉 deb 包、保留数据：`sudo apt remove cloudcli-server`。
+只想卸掉 deb 包、保留数据：`sudo apt remove vlink-server`。
 
 ## 构建
 
 ```bash
 npm ci
 npm run build                 # 前端 dist/ 和服务端 dist-server/
-npm run build:sea             # 单文件程序 → release/sea/cloudcli-linux-x64
-bash scripts/deb/build.sh     # deb 包 → release/deb/cloudcli-server_<版本>_amd64.deb
+npm run build:sea             # 单文件程序 → release/sea/vlink-linux-x64
+bash scripts/deb/build.sh     # deb 包 → release/deb/vlink-server_<版本>_amd64.deb
 ```
 
 单文件程序只包含服务端实际用到的依赖和预编译的原生模块；`claude`、Codex 等 CLI 不打包进去。目前只做了 Linux x64。

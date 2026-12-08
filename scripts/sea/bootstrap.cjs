@@ -1,13 +1,13 @@
 /**
- * Entry point embedded in the CloudCLI single executable (Node SEA).
+ * Entry point embedded in the VLink Cli single executable (Node SEA).
  *
  * The executable carries the whole application (server build, client build and
  * the traced production node_modules) as one gzipped ustar asset. On first run
  * it is unpacked into ~/.vlink/runtime/<hash>/; later runs reuse that tree.
  *
  * Usage modes:
- *   cloudcli [cli args...]           -> runs the CloudCLI command line (default: start server)
- *   cloudcli /path/to/script.js ...  -> runs a Node script. The server launches helper
+ *   vlink [cli args...]              -> runs the VLink Cli command line (default: start server)
+ *   vlink /path/to/script.js ...     -> runs a Node script. The server launches helper
  *                                       scripts with process.execPath, which inside a
  *                                       SEA is this executable, so they land here.
  */

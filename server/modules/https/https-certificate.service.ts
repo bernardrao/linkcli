@@ -58,8 +58,8 @@ async function createCertificateAuthority(keyPath: string, certPath: string): Pr
   const now = Date.now();
   const authority = await selfsigned.generate(
     [
-      { name: 'commonName', value: `CloudCLI Local CA (${os.hostname()})` },
-      { name: 'organizationName', value: 'CloudCLI' },
+      { name: 'commonName', value: `VLink Cli Local CA (${os.hostname()})` },
+      { name: 'organizationName', value: 'VLink Cli' },
     ],
     {
       keyType: 'ec',
@@ -232,7 +232,7 @@ export function watchHttpsCredentials(
 
 /**
  * HTTPS is on unless HTTPS=false (or 0/no/off) in the environment, set directly,
- * in .env, or by `cloudcli --http`. Loopback plain HTTP keeps working either way
+ * in .env, or by `vlink --http`. Loopback plain HTTP keeps working either way
  * (desktop app, dev server, local tools); other machines are redirected to HTTPS.
  */
 export function isHttpsEnabled(): boolean {

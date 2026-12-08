@@ -1,10 +1,10 @@
 #!/bin/sh
-# Starts CloudCLI under systemd (cloudcli-server.service), as the configured user.
+# Starts VLink Cli under systemd (vlink-server.service), as the configured user.
 #
-# systemd gives services a bare PATH, but CloudCLI needs to find the user's
+# systemd gives services a bare PATH, but VLink Cli needs to find the user's
 # `claude` (and optionally `codex`) CLI, which usually lives in a per-user
 # directory. Add the usual places before starting; CLAUDE_CLI_PATH in
-# /etc/default/cloudcli or ~/.cloudcli/.env overrides the lookup entirely.
+# /etc/default/vlink or ~/.vlink/.env overrides the lookup entirely.
 set -eu
 
 for dir in "$HOME/.local/bin" "$HOME/bin" "$HOME/.npm-global/bin" "$HOME/.bun/bin"; do
@@ -25,4 +25,4 @@ fi
 
 export PATH
 cd "$HOME"
-exec /usr/lib/cloudcli/cloudcli start
+exec /usr/lib/vlink/vlink start
