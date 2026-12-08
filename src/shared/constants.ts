@@ -26,6 +26,18 @@ type GitStatusFileGroup = 'modified' | 'added' | 'deleted' | 'untracked';
 export const CLOUDCLI_WORDMARK_FONT_FAMILY =
   'ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji';
 
+/** The product name, wherever the app names itself. */
+export const APP_NAME = 'VLink Cli';
+/** Holder of the copyright in this fork's changes. */
+export const APP_COPYRIGHT = '© 2026 Bernard Rao (vectorlink.cc)';
+/** This fork's public repository: source (AGPL-3.0 §13), releases and issues. */
+export const APP_REPO_OWNER = 'bernardrao';
+export const APP_REPO_NAME = 'vlink-cli';
+export const APP_REPO_URL = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}`;
+/** The project this one is based on; its licence requires this attribution to stay visible. */
+export const UPSTREAM_NAME = 'CloudCLI UI';
+export const UPSTREAM_URL = 'https://github.com/siteboon/claudecodeui';
+
 // ---------------------------
 
 //----------------- APPLICATION VERSION ------------

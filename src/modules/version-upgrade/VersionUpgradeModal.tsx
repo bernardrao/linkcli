@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "@/shared/api";
 import type { ReleaseInfo,InstallMode } from "@/shared/types";
+import { APP_REPO_URL } from "@/shared/constants";
 import { copyTextToClipboard,IS_PLATFORM } from "@/shared/utils";
 
 type VersionUpgradeModalProps = {
@@ -28,11 +29,13 @@ export function VersionUpgradeModal({
     installMode
 }: VersionUpgradeModalProps) {
     const { t } = useTranslation('common');
-    const upgradeCommand = installMode === 'npm'
-        ? t('versionUpdate.npmUpgradeCommand')
-        : IS_PLATFORM
-            ? 'npm run update:platform'
-            : 'git checkout main && git pull && npm install';
+    // A packaged build (single executable, deb) is replaced by installing the
+    // next release; only a checkout or the platform can update in place.
+    const isPackagedBuild = installMode === 'npm' && !IS_PLATFORM;
+    const releasesUrl = releaseInfo?.htmlUrl || `${APP_REPO_URL}/releases`;
+    const upgradeCommand = IS_PLATFORM
+        ? 'npm run update:platform'
+        : 'git pull --ff-only && npm install';
     const [isUpdating, setIsUpdating] = useState(false);
     const [updateOutput, setUpdateOutput] = useState('');
     const [updateError, setUpdateError] = useState('');
@@ -228,8 +231,18 @@ export function VersionUpgradeModal({
                     </div>
                 )}
 
+                {/* Packaged builds: install the new release */}
+                {isPackagedBuild && (
+                    <div className="space-y-2">
+                        <h3 className="text-sm font-medium text-gray-900 dark:text-white">{t('versionUpdate.manualUpgrade')}</h3>
+                        <p className="text-xs text-gray-600 dark:text-gray-400">
+                            {t('versionUpdate.releaseUpgradeHint', 'Download the new release and install it the same way as before (for the deb: sudo apt install ./vlink-server_<version>_amd64.deb).')}
+                        </p>
+                    </div>
+                )}
+
                 {/* Upgrade Instructions */}
-                {!isUpdating && !updateOutput && (
+                {!isPackagedBuild && !isUpdating && !updateOutput && (
                     <div className="space-y-3">
                         <h3 className="text-sm font-medium text-gray-900 dark:text-white">{t('versionUpdate.manualUpgrade')}</h3>
                         <div className="rounded-lg border bg-gray-100 p-3 dark:bg-gray-800">
@@ -251,7 +264,17 @@ export function VersionUpgradeModal({
                     >
                         {updateOutput ? t('versionUpdate.buttons.close') : t('versionUpdate.buttons.later')}
                     </button>
-                    {!updateOutput && (
+                    {isPackagedBuild && (
+                        <a
+                            href={releasesUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex flex-1 items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                        >
+                            {t('versionUpdate.buttons.openReleases', 'Open releases')}
+                        </a>
+                    )}
+                    {!isPackagedBuild && !updateOutput && (
                         <>
                             <button
                                 onClick={() => copyTextToClipboard(upgradeCommand)}

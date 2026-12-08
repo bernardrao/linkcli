@@ -1,3 +1,14 @@
+VLink Cli
+Copyright 2026 Bernard Rao (vectorlink.cc)
+Source: https://github.com/bernardrao/vlink-cli
+
+VLink Cli is a modified version of CloudCLI UI
+(https://github.com/siteboon/claudecodeui). It is not the original CloudCLI UI
+and is not endorsed by Siteboon AI B.V. The notice of the original work follows
+unchanged.
+
+----------------------------------------------------------------------------
+
 CloudCLI UI
 Copyright 2025-2026 Siteboon AI B.V. and contributors
 

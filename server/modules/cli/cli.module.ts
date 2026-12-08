@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,13 +73,22 @@ export function createCliApplication(): CliApplication {
       // Yield first so the default `start` command can begin loading the server
       // before this best-effort npm registry check runs.
       await new Promise<void>((resolve) => setImmediate(resolve));
-      return execSync(
-        'npm show @cloudcli-ai/cloudcli version',
-        { encoding: 'utf8' },
-      ).trim();
+      const response = await fetch('https://api.github.com/repos/bernardrao/vlink-cli/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        throw new Error(`GitHub answered ${response.status}`);
+      }
+      const release = await response.json() as { tag_name?: string };
+      if (!release.tag_name) {
+        throw new Error('No release found');
+      }
+      return release.tag_name.replace(/^v/, '');
     },
     updateGlobalPackage: () => {
-      execSync('npm update -g @cloudcli-ai/cloudcli', { stdio: 'inherit' });
+      // Packaged builds are replaced by the next release, not updated in place.
+      throw new Error('download and install the new release from https://github.com/bernardrao/vlink-cli/releases');
     },
     startServer: async () => {
       // The server executable is an entrypoint rather than a feature module,

@@ -155,7 +155,7 @@ describe('ProviderCliVersion', () => {
   });
 
   // Claude on Windows with no CLI to resolve: chats then run the SDK's bundled binary.
-  it('offers no update for a CLI that ships with CloudCLI, and hides itself when the CLI is missing', async () => {
+  it('offers no update for a CLI that ships with the app, and hides itself when the CLI is missing', async () => {
     responses.status = [claudeStatus({
       installedVersion: '0.156.1',
       latestVersion: null,
@@ -164,7 +164,7 @@ describe('ProviderCliVersion', () => {
       updateUnavailableReason: 'bundled',
     })];
     const { unmount } = renderRow('0.156.1');
-    expect(await screen.findByText('Ships with CloudCLI and is updated together with it.')).toBeTruthy();
+    expect(await screen.findByText('Ships with VLink Cli and is updated together with it.')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     unmount();
 

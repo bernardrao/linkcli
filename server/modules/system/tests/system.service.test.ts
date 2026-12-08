@@ -21,7 +21,7 @@ function createDependencies(
   };
 }
 
-test('git installations update from the application root', async () => {
+test('git installations pull their own branch from the application root', async () => {
   const calls: unknown[][] = [];
   const dependencies = createDependencies({
     runShellCommand: async (command, workingDirectory, environment) => {
@@ -34,7 +34,7 @@ test('git installations update from the application root', async () => {
   const result = await service.updateSystem();
 
   assert.deepEqual(calls, [[
-    'git checkout main && git pull && npm install',
+    'git pull --ff-only && npm install',
     '/app/cloudcli',
     dependencies.environment,
   ]]);
@@ -45,7 +45,7 @@ test('git installations update from the application root', async () => {
   });
 });
 
-test('global npm installations update from the user home directory', async () => {
+test('packaged installations are pointed at the releases instead of running npm', async () => {
   const calls: unknown[][] = [];
   const dependencies = createDependencies({
     installMode: 'npm',
@@ -58,12 +58,10 @@ test('global npm installations update from the user home directory', async () =>
 
   const result = await service.updateSystem();
 
-  assert.deepEqual(calls, [[
-    'npm install -g @cloudcli-ai/cloudcli@latest',
-    '/home/cloudcli',
-    dependencies.environment,
-  ]]);
-  assert.equal(result.output, 'Update completed successfully');
+  // `npm install -g @cloudcli-ai/cloudcli` would replace this build with the upstream package.
+  assert.deepEqual(calls, []);
+  assert.equal(result.success, false);
+  assert.match(String('error' in result ? result.error : ''), /releases/);
 });
 
 test('platform installations use the platform workflow regardless of install mode', async () => {

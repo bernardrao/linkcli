@@ -1,8 +1,9 @@
 <div align="center">
- <img src="public/logo.svg" alt="CloudCLI" width="64" height="64">
- <h1>CloudCLI · clubd 版</h1>
+ <img src="public/logo.svg" alt="VLink Cli" width="64" height="64">
+ <h1>VLink Cli</h1>
  <p>在手机和局域网里的任何设备上使用本机的 Claude Code。<br>
- 基于 <a href="https://github.com/siteboon/claudecodeui">siteboon/claudecodeui</a>（CloudCLI）修改：手机界面更紧凑、能看订阅限额、单文件部署、作为 Ubuntu 系统服务运行。</p>
+ 基于 <a href="https://github.com/siteboon/claudecodeui">CloudCLI UI (https://github.com/siteboon/claudecodeui)</a> 修改：手机界面更紧凑、能看订阅限额、单文件部署、作为 Ubuntu 系统服务运行。<br>
+ 这是修改版，不是原版 CloudCLI UI，也不代表 Siteboon。</p>
 </div>
 
 <p align="center"><a href="README.upstream.md">原项目 README（English）</a></p>
@@ -11,10 +12,10 @@
 
 ## 这是什么
 
-CloudCLI 是一个网页界面，后台调用你本机装好并登录过的 `claude` 命令行程序：
+VLink Cli 是一个网页界面，后台调用你本机装好并登录过的 `claude` 命令行程序：
 
 ```
-手机 / 平板 / 其它电脑的浏览器 ──HTTP(S) + WebSocket──▶ CloudCLI 服务 (:3001)
+手机 / 平板 / 其它电脑的浏览器 ──HTTP(S) + WebSocket──▶ VLink Cli 服务 (:3001)
                                                          │  Claude Agent SDK
                                                          ▼
                                               本机的 claude CLI（你的订阅账号）
@@ -171,10 +172,14 @@ bash scripts/deb/build.sh     # deb 包 → release/deb/cloudcli-server_<版本>
 
 ## 许可证与致谢
 
-本项目基于 [siteboon/claudecodeui](https://github.com/siteboon/claudecodeui)，沿用原项目的 [AGPL-3.0](LICENSE) 许可证。以上改动同样以 AGPL-3.0 发布；如果你把它作为网络服务提供给别人使用，需要按 AGPL 向使用者提供对应的源代码。
+- 本项目基于 **CloudCLI UI (https://github.com/siteboon/claudecodeui)**，© 2025-2026 Siteboon AI B.V. and contributors。
+- 修改部分 © 2026 Bernard Rao (vectorlink.cc)。
+- 整体以 [AGPL-3.0-or-later](LICENSE) 发布，包括原项目在 `LICENSE` 末尾按第 7 条附加的条款；版权与署名见 [NOTICE](NOTICE)。
+- 源代码：<https://github.com/bernardrao/vlink-cli>。如果你把它作为网络服务提供给别人使用，需要按 AGPL 向使用者提供对应的源代码（应用的「设置 → 关于」里有源码链接）。
+- "CloudCLI" 和 "Siteboon" 是原作者的名称，本项目不使用它们作推广。
 
 感谢原作者和所有贡献者。
 
 ---
 
-<p align="right">— clubd</p>
+<p align="right">— Bernard Rao (vectorlink.cc)</p>

@@ -1,3 +1,6 @@
+/** Where packaged builds (single executable, deb) are published. */
+export const RELEASES_URL = 'https://github.com/bernardrao/vlink-cli/releases';
+
 type SystemUpdateCommandResult = {
   exitCode: number | null;
   output: string;
@@ -29,14 +32,21 @@ export function createSystemUpdateService(dependencies: SystemUpdateDependencies
   return {
     /** Selects and executes the correct update workflow for this installation. */
     async updateSystem() {
+      // A packaged build is replaced by installing the next release; there is
+      // no package to update in place. (The npm package of the same name is the
+      // upstream project, so `npm install -g` would swap this build for it.)
+      if (!dependencies.isPlatform && dependencies.installMode !== 'git') {
+        return {
+          success: false as const,
+          error: `This installation updates by installing a new release: ${RELEASES_URL}`,
+        };
+      }
+
+      // A checkout updates the branch it is on, from that branch's own remote.
       const updateCommand = dependencies.isPlatform
         ? 'npm run update:platform'
-        : dependencies.installMode === 'git'
-          ? 'git checkout main && git pull && npm install'
-          : 'npm install -g @cloudcli-ai/cloudcli@latest';
-      const workingDirectory = dependencies.isPlatform || dependencies.installMode === 'git'
-        ? dependencies.appRoot
-        : dependencies.homeDirectory;
+        : 'git pull --ff-only && npm install';
+      const workingDirectory = dependencies.appRoot;
 
       dependencies.logInfo('Starting system update from directory:', workingDirectory);
 

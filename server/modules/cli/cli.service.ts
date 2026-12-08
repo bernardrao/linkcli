@@ -176,10 +176,10 @@ Environment Variables:
   HTTPS_KEY_FILE      Private key (PEM) for HTTPS_CERT_FILE
 
 Documentation:
-  ${dependencies.packageMetadata.homepage || 'https://github.com/siteboon/claudecodeui'}
+  ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}
 
 Report Issues:
-  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/siteboon/claudecodeui/issues'}
+  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/bernardrao/vlink-cli/issues'}
 `);
 }
 
@@ -225,7 +225,7 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dependencies.output.error(`${terminalTextStyles.error('[ERROR]')} Update failed: ${message}`);
-      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Try running manually: npm update -g @cloudcli-ai/cloudcli`);
+      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Releases: ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}/releases`);
     }
   };
 
