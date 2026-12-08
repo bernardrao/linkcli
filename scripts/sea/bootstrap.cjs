@@ -3,7 +3,7 @@
  *
  * The executable carries the whole application (server build, client build and
  * the traced production node_modules) as one gzipped ustar asset. On first run
- * it is unpacked into ~/.cloudcli/runtime/<hash>/; later runs reuse that tree.
+ * it is unpacked into ~/.vlink/runtime/<hash>/; later runs reuse that tree.
  *
  * Usage modes:
  *   cloudcli [cli args...]           -> runs the CloudCLI command line (default: start server)
@@ -25,11 +25,60 @@ const BUILD_HASH = '__BUILD_HASH__';
 const APP_ENTRY = 'dist-server/server/modules/cli/cli.js';
 const IMPORT_SHIM = 'sea-import-shim.cjs';
 
+/**
+ * The per-user data folder: ~/.vlink. The first run of a build that uses it
+ * copies the old ~/.cloudcli across (all but the unpack cache) and leaves the
+ * original alone; the server's load-env does the same for runs from source.
+ * If the copy fails, the old folder stays in use rather than starting empty.
+ */
+function getDataDir() {
+  if (process.env.VLINK_DATA_DIR) {
+    return path.resolve(process.env.VLINK_DATA_DIR);
+  }
+  const target = path.join(os.homedir(), '.vlink');
+  const legacy = path.join(os.homedir(), '.cloudcli');
+  if (fs.existsSync(target) || !fs.existsSync(legacy)) {
+    return target;
+  }
+  const staging = `${target}.copying-${process.pid}`;
+  try {
+    fs.cpSync(legacy, staging, {
+      recursive: true,
+      verbatimSymlinks: true,
+      preserveTimestamps: true,
+      filter: (source) => {
+        if (path.dirname(source) === legacy && (path.basename(source) === 'runtime' || path.basename(source) === 'server')) {
+          return false;
+        }
+        const stats = fs.lstatSync(source);
+        return stats.isDirectory() || stats.isFile() || stats.isSymbolicLink();
+      },
+    });
+    fs.chmodSync(staging, fs.statSync(legacy).mode & 0o777);
+    try {
+      fs.renameSync(staging, target);
+    } catch (error) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      if (!fs.existsSync(target)) throw error;
+      return target;
+    }
+    console.log(`[INFO] Copied ${legacy} to ${target}; the old folder is left as it was.`);
+    return target;
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    console.log(`[WARN] Could not copy ${legacy} to ${target} (${error && error.message}); still using ${legacy}.`);
+    return legacy;
+  }
+}
+
+const DATA_DIR = getDataDir();
+process.env.VLINK_DATA_DIR = DATA_DIR;
+
 function getRuntimeRoot() {
   if (process.env.CLOUDCLI_RUNTIME_DIR) {
     return path.resolve(process.env.CLOUDCLI_RUNTIME_DIR);
   }
-  return path.join(os.homedir(), '.cloudcli', 'runtime');
+  return path.join(DATA_DIR, 'runtime');
 }
 
 function readOctal(buffer, offset, length) {
@@ -138,9 +187,9 @@ function main() {
   }
 
   // The unpacked app dir is a cache replaced on every upgrade, so settings live
-  // in ~/.cloudcli/.env instead of next to the app.
+  // in ~/.vlink/.env instead of next to the app.
   if (!process.env.CLOUDCLI_ENV_FILE) {
-    process.env.CLOUDCLI_ENV_FILE = path.join(os.homedir(), '.cloudcli', '.env');
+    process.env.CLOUDCLI_ENV_FILE = path.join(DATA_DIR, '.env');
   }
 
   // Make the script see a normal `node <script> ...args` command line.

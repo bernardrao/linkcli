@@ -41,6 +41,11 @@ async function runCliBootstrapFixture(isPlatform: boolean): Promise<BootstrapRes
         path.join(applicationRoot, 'server', 'modules', 'cli', 'cli.ts'),
         path.join(fixtureCliDirectory, 'cli.ts'),
       ),
+      // load-env settles the data folder through this module.
+      mkdir(path.join(fixtureServerDirectory, 'shared'), { recursive: true }).then(() => copyFile(
+        path.join(applicationRoot, 'server', 'shared', 'app-data-dir.ts'),
+        path.join(fixtureServerDirectory, 'shared', 'app-data-dir.ts'),
+      )),
     ]);
     await writeFile(
       path.join(fixtureRoot, '.env'),
@@ -131,6 +136,8 @@ export function createCliApplication() {
     const childEnvironment = { ...process.env };
     delete childEnvironment.VITE_IS_PLATFORM;
     delete childEnvironment.DATABASE_PATH;
+    // Keep the child off the real ~/.vlink (and its one-time copy of ~/.cloudcli).
+    childEnvironment.VLINK_DATA_DIR = fixtureRoot;
     const stdout = execFileSync(
       process.execPath,
       [

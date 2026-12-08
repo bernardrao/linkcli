@@ -3,7 +3,6 @@
 import './load-env.js';
 import fs, { promises as fsPromises } from 'fs';
 import path from 'path';
-import os from 'os';
 import http from 'http';
 
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -57,6 +56,7 @@ import browserUseMcpRoutes from './modules/browser-use/browser-use-mcp.routes.js
 import { browserUseService } from './modules/browser-use/browser-use.service.js';
 import { initializeDatabase, sessionsDb } from './modules/database/index.js';
 import { configureWebPush } from './modules/notifications/index.js';
+import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 const __dirname = getModuleDirectory(import.meta.url);
 // The server source runs from /server, while the compiled output runs from /dist-server/server.
@@ -173,7 +173,7 @@ app.use('/api/file-tree', authenticateToken, parseAuthenticatedBody, fileTreeRou
 // Projects API Routes (protected)
 app.use('/api/projects', authenticateToken, parseAuthenticatedBody, projectModuleRoutes);
 
-// Chat attachment upload/serving (global ~/.cloudcli/assets store, protected)
+// Chat attachment upload/serving (global ~/.vlink/assets store, protected)
 app.use('/api/assets', authenticateToken, parseAuthenticatedBody, assetsRoutes);
 
 // Git API Routes (protected)
@@ -243,7 +243,7 @@ app.use(express.static(path.join(APP_ROOT, 'dist'), {
 // Frontend now uses window.location for WebSocket URLs
 
 // Chat uploads live under /api/assets (server/modules/assets), which stores
-// images and general files in the global ~/.cloudcli/assets folder.
+// images and general files in the global ~/.vlink/assets folder.
 
 // Serve React app for all other routes (excluding static files)
 app.get('*', (req, res) => {
@@ -316,7 +316,7 @@ const DISPLAY_HOST = getConnectableHost(HOST);
 const HTTPS_ENABLED = isHttpsEnabled();
 const PUBLIC_PROTOCOL = HTTPS_ENABLED ? 'https' : 'http';
 const VITE_PORT = process.env.VITE_PORT || 5173;
-const LOCAL_SERVER_MARKER_PATH = path.join(os.homedir(), '.cloudcli', 'local-server.json');
+const LOCAL_SERVER_MARKER_PATH = path.join(getAppDataDir(), 'local-server.json');
 
 function getErrorCode(error: unknown): string | undefined {
     if (typeof error !== 'object' || error === null || !('code' in error)) {

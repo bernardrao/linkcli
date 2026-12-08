@@ -10,6 +10,7 @@ import { findApplicationRoot, getModuleDirectory } from '@/shared/utils.js';
 
 import { createCliService } from './cli.service.js';
 import { createSandboxCommandService } from './sandbox.service.js';
+import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 /**
  * Creates the production CLI application for the executable entrypoint. This is
@@ -62,7 +63,7 @@ export function createCliApplication(): CliApplication {
 
   return createCliService({
     applicationRoot,
-    defaultDatabasePath: path.join(homeDirectory, '.cloudcli', 'auth.db'),
+    defaultDatabasePath: path.join(getAppDataDir(homeDirectory), 'auth.db'),
     homeDirectory,
     packageMetadata,
     environment: process.env,

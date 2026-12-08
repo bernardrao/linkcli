@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import selfsigned from 'selfsigned';
+import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 /** PEM key/certificate pair the HTTPS listener serves. */
 export type HttpsCredentials = {
@@ -22,7 +23,7 @@ const SERVER_CERT_VALIDITY_DAYS = 397;
 const SERVER_CERT_RENEW_BEFORE_DAYS = 30;
 
 function getCertificateDirectory(): string {
-  return process.env.HTTPS_CERT_DIR || path.join(os.homedir(), '.cloudcli', 'tls');
+  return process.env.HTTPS_CERT_DIR || path.join(getAppDataDir(), 'tls');
 }
 
 /** Host names and addresses this machine answers on, so the certificate matches any of them. */
@@ -148,7 +149,7 @@ export function isServerCertificateCurrent(
  *
  * HTTPS_CERT_FILE / HTTPS_KEY_FILE select an operator-supplied certificate.
  * Otherwise a local CA and a server certificate signed by it are kept in
- * ~/.cloudcli/tls (or HTTPS_CERT_DIR): the CA is created once, and the server
+ * ~/.vlink/tls (or HTTPS_CERT_DIR): the CA is created once, and the server
  * certificate is reissued whenever it nears expiry or the machine's addresses change.
  */
 export async function ensureHttpsCredentials(): Promise<HttpsCredentials> {
