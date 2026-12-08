@@ -18,6 +18,7 @@ import {
   resolveImageMediaType,
   toImageAttachments,
 } from '@/shared/image-attachments.js';
+import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 // 1x1 transparent PNG
 const PNG_BYTES = Buffer.from(
@@ -326,7 +327,7 @@ test('buildCodexInputItems emits text plus absolute local_image paths', () => {
 
 test('isAllowedImageSourcePath only accepts the upload store and the run cwd', () => {
   const cwd = path.join(os.tmpdir(), 'some-project');
-  const uploadStore = path.join(os.homedir(), '.cloudcli', 'assets');
+  const uploadStore = path.join(getAppDataDir(), 'assets');
 
   assert.equal(isAllowedImageSourcePath(path.join(uploadStore, 'shot.png'), cwd), true);
   assert.equal(isAllowedImageSourcePath(path.join(cwd, 'docs', 'diagram.png'), cwd), true);

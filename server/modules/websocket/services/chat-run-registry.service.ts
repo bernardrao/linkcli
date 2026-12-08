@@ -61,6 +61,32 @@ const MAX_BUFFERED_EVENTS_PER_RUN = 5000;
 const runs = new Map<string, ChatRun>();
 
 /**
+ * Sockets following a session across runs, by app session id.
+ *
+ * `attachConnection` only reaches a run that exists when the socket
+ * subscribes, so a run started later from somewhere else — the terminal
+ * client, another browser, a scheduled message — would stream to nobody but
+ * its sender. A socket that subscribes with `watch: true` is listed here and
+ * joins every new run of that session the moment it starts, which is what
+ * lets the web page and the terminal share one conversation live.
+ */
+const sessionWatchers = new Map<string, Set<RealtimeClientConnection>>();
+/** The sessions each watching socket follows, so a new watch list replaces the old one. */
+const watchedSessionsByConnection = new Map<RealtimeClientConnection, Set<string>>();
+const OPEN_READY_STATE = 1;
+
+function unwatchAll(connection: RealtimeClientConnection): void {
+  for (const sessionId of watchedSessionsByConnection.get(connection) ?? []) {
+    const watchers = sessionWatchers.get(sessionId);
+    watchers?.delete(connection);
+    if (watchers && watchers.size === 0) {
+      sessionWatchers.delete(sessionId);
+    }
+  }
+  watchedSessionsByConnection.delete(connection);
+}
+
+/**
  * Answers whether a completed run must stay registered a while longer. Set by
  * the composition root to the provider runtimes' background-work check: a
  * session whose turn ended but whose agents, workflows or commands are still
@@ -269,7 +295,48 @@ export const chatRunRegistry = {
     });
 
     runs.set(input.appSessionId, run);
+    // Everyone following the session sees this run from its first event.
+    for (const watcher of sessionWatchers.get(input.appSessionId) ?? []) {
+      if (watcher !== input.connection && watcher.readyState === OPEN_READY_STATE) {
+        run.writer.updateWebSocket(watcher);
+      }
+    }
     return run;
+  },
+
+  /**
+   * Makes `connection` follow exactly `appSessionIds` (replacing what it
+   * followed before): every run of those sessions that starts from now on is
+   * streamed to it. Called for `chat.subscribe` frames that carry `watch`.
+   */
+  watchSessions(connection: RealtimeClientConnection, appSessionIds: string[]): void {
+    unwatchAll(connection);
+    if (appSessionIds.length === 0) {
+      return;
+    }
+    watchedSessionsByConnection.set(connection, new Set(appSessionIds));
+    for (const sessionId of appSessionIds) {
+      let watchers = sessionWatchers.get(sessionId);
+      if (!watchers) {
+        watchers = new Set();
+        sessionWatchers.set(sessionId, watchers);
+      }
+      watchers.add(connection);
+    }
+  },
+
+  /** Drops a closed socket from every session it followed. */
+  forgetConnection(connection: RealtimeClientConnection): void {
+    unwatchAll(connection);
+  },
+
+  /**
+   * The open sockets following a session, except `exclude` (usually the one
+   * that just sent a message and already shows it).
+   */
+  listWatchers(appSessionId: string, exclude: RealtimeClientConnection | null = null): RealtimeClientConnection[] {
+    return [...(sessionWatchers.get(appSessionId) ?? [])]
+      .filter((watcher) => watcher !== exclude && watcher.readyState === OPEN_READY_STATE);
   },
 
   getRun(appSessionId: string): ChatRun | undefined {
@@ -369,5 +436,7 @@ export const chatRunRegistry = {
    */
   clearAll(): void {
     runs.clear();
+    sessionWatchers.clear();
+    watchedSessionsByConnection.clear();
   },
 };

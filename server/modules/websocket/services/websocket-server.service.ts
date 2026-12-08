@@ -99,7 +99,12 @@ export function createWebSocketServer(
     const pathname = new URL(url, 'http://localhost').pathname;
 
     if (pathname === '/shell') {
-      handleShellConnection(ws, dependencies.shell);
+      const shellUrl = new URL(url, 'http://localhost');
+      handleShellConnection(
+        ws,
+        dependencies.shell,
+        shellUrl.searchParams.get('token') ?? incomingRequest.headers.authorization?.split(' ')[1] ?? null,
+      );
       return;
     }
 

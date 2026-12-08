@@ -68,6 +68,7 @@
         "type": "backend-shared-utils",
         "pattern": [
           "server/shared/utils.{js,ts}",
+          "server/shared/app-data-dir.ts",
           "server/shared/frontmatter.ts",
           "server/shared/claude-cli-path.ts",
           "server/shared/image-attachments.ts",

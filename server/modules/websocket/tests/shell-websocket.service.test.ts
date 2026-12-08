@@ -54,6 +54,7 @@ function createFakePty() {
 test('a stale socket close cannot detach the socket that replaced it', () => {
   const pty = createFakePty();
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => null,
     spawnPty: () => pty as never,
   };
@@ -91,6 +92,7 @@ test('shell output detects and normalizes a wrapped authentication URL', () => {
   const pty = createFakePty();
   const socket = createFakeSocket();
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => null,
     spawnPty: () => pty as never,
   };
@@ -126,6 +128,7 @@ test('shell output detects and normalizes a wrapped authentication URL', () => {
 test('bypassPermissions launches claude with --dangerously-skip-permissions', () => {
   const spawnedCommands: string[] = [];
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => null,
     spawnPty: (_shell: string, args: string | string[]) => {
       spawnedCommands.push(Array.isArray(args) ? args[args.length - 1] : args);
@@ -166,6 +169,7 @@ test('bypassPermissions launches claude with --dangerously-skip-permissions', ()
 test('bypassPermissions carries through to resumed claude sessions', () => {
   const spawnedCommands: string[] = [];
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => 'resumed-session-id',
     spawnPty: (_shell: string, args: string | string[]) => {
       spawnedCommands.push(Array.isArray(args) ? args[args.length - 1] : args);
@@ -200,6 +204,7 @@ test('a missing project directory is reported as an error frame and starts no pt
   const socket = createFakeSocket();
   let spawnCount = 0;
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => null,
     spawnPty: () => {
       spawnCount += 1;
@@ -239,6 +244,7 @@ type SpawnCall = { shell: string; args: string[]; command: string; env: Record<s
 function spawnRecorder(resumeSessionId: string | null = null, codexCommandLine: string[] | null = null) {
   const calls: SpawnCall[] = [];
   const dependencies = {
+    agentLaunch: 'native' as 'shared' | 'native',
     resolveProviderSessionId: () => resumeSessionId,
     resolveCodexCommandLine: () => codexCommandLine,
     spawnPty: (shell: string, args: string | string[], options?: { env?: Record<string, string | undefined> }) => {
@@ -797,6 +803,7 @@ function startShellWithMockedClock(t: TestContext) {
 
   const pty = createFakePty();
   const dependencies = {
+    agentLaunch: 'native' as const,
     resolveProviderSessionId: () => null,
     spawnPty: () => pty as never,
   };
@@ -916,4 +923,32 @@ test('reattaching cancels the cleanup and replays what the pty printed meanwhile
   assert.equal(shell.pty.killed, false);
   shell.tick(1);
   assert.equal(shell.pty.killed, true);
+});
+
+test('agent mode opens the server\'s own session through the terminal chat client', async () => {
+  const { calls, dependencies } = spawnRecorder();
+  const shared = { ...dependencies, agentLaunch: 'shared' as const };
+
+  const socket = createFakeSocket();
+  handleShellConnection(socket as never, shared, 'page-token');
+  socket.emit('message', JSON.stringify({
+    type: 'init',
+    projectPath: process.cwd(),
+    sessionId: `shared-${Date.now()}`,
+    hasSession: true,
+    provider: 'claude',
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  const call = calls.at(-1);
+  assert.ok(call, 'a pty was started');
+  assert.match(call.command, /chat-terminal-client\.(js|ts)'? '--session' 'shared-/);
+  assert.doesNotMatch(call.command, /claude --resume/);
+  assert.equal(call.env.LINKCLI_TOKEN, 'page-token', 'the client joins as the page\'s user');
+  assert.match(String(call.env.LINKCLI_URL), /^http:\/\/127\.0\.0\.1:\d+$/);
+
+  // A new chat (no session yet) is created in the project by the client.
+  launch(shared, { provider: 'codex', hasSession: false });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.match(calls.at(-1)?.command ?? '', /'--project' .* '--provider' 'codex'/);
 });

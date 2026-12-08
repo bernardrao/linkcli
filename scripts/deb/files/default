@@ -31,6 +31,13 @@
 # none:         open the shell straight away, without asking again.
 #TERMINAL_AUTH=none
 
+# The Shell tab's Claude (Codex, OpenCode) mode.
+# shared (default): a terminal window on the server's own session, live with
+#                   the web page (the same as `linkcli attach <session>`).
+# native:           the provider's own CLI (claude --resume ...), which keeps
+#                   its own copy of the conversation beside the web page.
+#SHELL_AGENT_MODE=native
+
 # Permission prompts and questions wait for an answer by default. To refuse
 # unanswered ones after a while instead, set a limit in milliseconds:
 #CLAUDE_TOOL_APPROVAL_TIMEOUT_MS=600000

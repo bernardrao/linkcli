@@ -23,6 +23,8 @@ type CliServiceDependencies = {
   updateGlobalPackage(): void;
   startServer(): Promise<void>;
   startBrowserUseMcp(): Promise<void>;
+  /** Runs the terminal chat client (`linkcli attach`); resolves with its exit code. */
+  attachToSession(argumentsList: string[]): Promise<number>;
 };
 
 type ParsedCliArguments = {
@@ -62,7 +64,7 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
       parsedArguments.command = 'version';
     } else if (!argument.startsWith('-')) {
       parsedArguments.command = argument;
-      if (argument === 'sandbox') {
+      if (argument === 'sandbox' || argument === 'attach') {
         parsedArguments.remainingArguments = argumentsList.slice(argumentIndex + 1);
         break;
       }
@@ -141,6 +143,8 @@ Usage:
 Commands:
   start            Start the LinkCli server (default)
   sandbox          Manage Docker sandbox environments
+  attach <session> Chat in a session from this terminal, live with the web page
+                   (--project <path> starts a new one; asks for your LinkCli sign-in)
   browser-use-mcp  Run Browser MCP stdio server
   status           Show configuration and data locations
   update           Update to the latest version
@@ -175,6 +179,8 @@ Environment Variables:
   HTTPS_KEY_FILE      Private key (PEM) for HTTPS_CERT_FILE
   TERMINAL_AUTH       Shell tab Terminal mode: os (default) asks for the OS password
                       first (su, or login when running as root); none skips it
+  SHELL_AGENT_MODE    Shell tab agent mode: shared (default) chats in the server's own
+                      session, like linkcli attach; native runs the provider's CLI
 
 Documentation:
   ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}
@@ -252,6 +258,8 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
           return 0;
         case 'sandbox':
           return dependencies.sandboxService.execute(parsedArguments.remainingArguments);
+        case 'attach':
+          return dependencies.attachToSession(parsedArguments.remainingArguments);
         case 'browser-use-mcp':
           await dependencies.startBrowserUseMcp();
           return 0;

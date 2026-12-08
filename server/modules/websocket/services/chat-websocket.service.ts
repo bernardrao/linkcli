@@ -234,6 +234,67 @@ function readVerifiedAttachments(clientOptions: AnyRecord): ChatAttachmentDescri
 }
 
 /**
+ * The composer preferences a send runs with. A client without a composer of
+ * its own (the terminal client) sends `useSessionSettings`, and the turn then
+ * runs with the model, effort and permission mode the session last ran with —
+ * what the web page would have shown for it — unless it names its own.
+ */
+function readClientOptions(
+  data: AnyRecord,
+  session: NonNullable<ReturnType<typeof sessionsDb.getSessionById>>,
+): AnyRecord {
+  const clientOptions = (data.options ?? {}) as AnyRecord;
+  if (data.useSessionSettings !== true) {
+    return clientOptions;
+  }
+  return {
+    ...(session.model ? { model: session.model } : {}),
+    ...(session.effort ? { effort: session.effort } : {}),
+    ...(session.permission_mode ? { permissionMode: session.permission_mode } : {}),
+    ...clientOptions,
+  };
+}
+
+/**
+ * Tells every other socket following the session that a turn just started and
+ * what was asked, since only the sender already shows its own message. The
+ * prompt goes out as a `local_` user row so the web page retires it against the
+ * persisted turn like its own optimistic echo; the processing ack switches on
+ * the activity indicator. Neither is buffered for replay: a client that
+ * reconnects mid-run gets the prompt from history instead.
+ */
+function announceRunToWatchers(
+  sender: WebSocket | null,
+  sessionId: string,
+  provider: LLMProvider,
+  command: string,
+): void {
+  const watchers = chatRunRegistry.listWatchers(sessionId, sender);
+  if (watchers.length === 0) {
+    return;
+  }
+  const timestamp = new Date().toISOString();
+  const prompt = command.trim()
+    ? JSON.stringify({
+      id: `local_prompt_${randomUUID()}`,
+      sessionId,
+      provider,
+      kind: 'text',
+      role: 'user',
+      content: command,
+      timestamp,
+    })
+    : null;
+  const ack = JSON.stringify({ kind: 'chat_subscribed', sessionId, isProcessing: true, timestamp });
+  for (const watcher of watchers) {
+    watcher.send(ack);
+    if (prompt) {
+      watcher.send(prompt);
+    }
+  }
+}
+
+/**
  * Registers the run and hands the turn to the provider runtime.
  *
  * `extraRuntimeOptions` is how an edited message asks the provider to resume
@@ -271,8 +332,10 @@ async function dispatchRun(
     return { started: false, error: 'A run is already in progress for this session.' };
   }
 
-  const clientOptions = (data.options ?? {}) as AnyRecord;
+  const clientOptions = readClientOptions(data, session);
   const command = typeof data.content === 'string' ? data.content : '';
+
+  announceRunToWatchers(ws, sessionId, provider, command);
 
   const uniqueAttachments = readVerifiedAttachments(clientOptions);
 
@@ -756,6 +819,9 @@ function handleChatSubscribe(
   dependencies: ChatWebSocketDependencies
 ): void {
   const targets = Array.isArray(data.sessions) ? data.sessions : [];
+  // Sessions this socket asked to follow across runs (`watch: true`), so a
+  // turn started from the terminal or another page streams here too.
+  const watchedSessionIds: string[] = [];
 
   for (const target of targets) {
     if (!target || typeof target !== 'object') {
@@ -786,6 +852,9 @@ function handleChatSubscribe(
     if (isProcessing || dependencies.runtime.hasBackgroundWork(sessionId)) {
       chatRunRegistry.attachConnection(sessionId, ws);
     }
+    if ((target as AnyRecord).watch === true) {
+      watchedSessionIds.push(sessionId);
+    }
 
     // Pending approvals are tracked under the app session id inside the
     // Claude runtime, so they can be looked up directly.
@@ -809,6 +878,10 @@ function handleChatSubscribe(
         sendJson(ws, event);
       }
     }
+  }
+
+  if (watchedSessionIds.length > 0) {
+    chatRunRegistry.watchSessions(ws, watchedSessionIds);
   }
 }
 
@@ -973,5 +1046,6 @@ export function handleChatConnection(
   ws.on('close', () => {
     console.log('[INFO] Chat client disconnected');
     connectedClients.delete(ws);
+    chatRunRegistry.forgetConnection(ws);
   });
 }

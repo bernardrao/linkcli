@@ -693,6 +693,9 @@ export function useChatSessionState({
       sessions: [{
         sessionId: selectedSession.id,
         lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
+        // Follow this session's later turns too, whoever starts them (the
+        // terminal client, another page), not only a turn running right now.
+        watch: true,
       }],
     });
   }, [lastSeqRef, selectedProject, selectedSession, sendMessage, statusCheckSentAtRef, ws]);

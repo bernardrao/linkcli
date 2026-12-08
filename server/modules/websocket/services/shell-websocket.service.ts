@@ -5,6 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
+import { buildChatTerminalArgv } from '@/modules/chat-terminal/index.js';
 import { resolveCodexCommandLine } from '@/modules/providers/index.js';
 import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
 import { getAppDataDir } from '@/shared/app-data-dir.js';
@@ -173,7 +174,21 @@ type ShellWebSocketDependencies = {
   spawnPty?: typeof pty.spawn;
   /** Program and arguments that start Codex; tests replace the real resolver. */
   resolveCodexCommandLine?: () => string[] | null;
+  /**
+   * What the Shell tab's agent mode runs for Claude, Codex and OpenCode:
+   * `shared` (default) is the terminal chat client on the server's own session;
+   * `native` is the provider's CLI, as before — set SHELL_AGENT_MODE=native to
+   * get it back (it runs its own copy of the conversation beside the web page).
+   */
+  agentLaunch?: 'shared' | 'native';
 };
+
+function readAgentLaunch(dependencies: ShellWebSocketDependencies): 'shared' | 'native' {
+  if (dependencies.agentLaunch) {
+    return dependencies.agentLaunch;
+  }
+  return process.env.SHELL_AGENT_MODE?.trim().toLowerCase() === 'native' ? 'native' : 'shared';
+}
 
 /**
  * Reads a string field from untyped payloads and falls back when absent.
@@ -254,7 +269,16 @@ type ShellLaunch = {
    * scheme, so a later theme toggle can be applied by restarting it.
    */
   claudeFollowsAppTheme: boolean;
+  /** Extra environment for the program: the shared chat client's server address and sign-in. */
+  env?: Record<string, string>;
 };
+
+/**
+ * Providers whose agent mode opens the server's own session through the
+ * terminal chat client rather than the provider's CLI: the server runs their
+ * turns, so a CLI of their own beside the web page would fork the conversation.
+ */
+const SHARED_SESSION_PROVIDERS = new Set(['claude', 'codex', 'opencode']);
 
 /**
  * Resolves provider command line for plain shell and agent-backed shell modes.
@@ -262,7 +286,8 @@ type ShellLaunch = {
 function buildShellCommand(
   message: ShellIncomingMessage,
   dependencies: ShellWebSocketDependencies,
-  projectPath: string
+  projectPath: string,
+  connectionToken: string | null = null,
 ): ShellLaunch {
   const hasSession = readBoolean(message.hasSession);
   const initialCommand = readString(message.initialCommand);
@@ -277,6 +302,23 @@ function buildShellCommand(
 
   if (isPlainShell) {
     return otherProgram(initialCommand);
+  }
+
+  if (SHARED_SESSION_PROVIDERS.has(provider) && !initialCommand && readAgentLaunch(dependencies) === 'shared') {
+    const sessionId = readBoolean(message.hasSession) ? readString(message.sessionId) || null : null;
+    const argv = buildChatTerminalArgv({ sessionId, projectPath, provider });
+    const command = os.platform() === 'win32'
+      ? `& ${argv.map(quoteShellArgument).join(' ')}`
+      : `exec ${argv.map(quoteShellArgument).join(' ')}`;
+    const port = process.env.SERVER_PORT || process.env.PORT || '3001';
+    return {
+      command,
+      claudeFollowsAppTheme: false,
+      env: {
+        LINKCLI_URL: `http://127.0.0.1:${port}`,
+        ...(connectionToken ? { LINKCLI_TOKEN: connectionToken } : {}),
+      },
+    };
   }
 
   if (provider === 'cursor') {
@@ -629,7 +671,10 @@ function scheduleDetachedPtyCleanup(
  */
 export function handleShellConnection(
   ws: WebSocket,
-  dependencies: ShellWebSocketDependencies
+  dependencies: ShellWebSocketDependencies,
+  // The page's sign-in, handed to the terminal chat client so it joins the
+  // server's session as this same user.
+  connectionToken: string | null = null,
 ): void {
   console.log('[INFO] Shell websocket connected');
 
@@ -741,9 +786,9 @@ export function handleShellConnection(
         }
 
         const terminalLaunch = isTerminal ? buildTerminalLaunch(readTerminalAuthMode()) : null;
-        const { command: shellCommand, claudeFollowsAppTheme } = terminalLaunch
-          ? { command: '', claudeFollowsAppTheme: false }
-          : buildShellCommand(data, dependencies, resolvedProjectPath);
+        const { command: shellCommand, claudeFollowsAppTheme, env: launchEnv } = terminalLaunch
+          ? { command: '', claudeFollowsAppTheme: false, env: undefined }
+          : buildShellCommand(data, dependencies, resolvedProjectPath, connectionToken);
         const resumeSessionId = terminalLaunch ? null : resolveResumeSessionId(data, dependencies);
         const claudeColorScheme = claudeFollowsAppTheme ? colorScheme : null;
         const shell = terminalLaunch
@@ -771,6 +816,7 @@ export function handleShellConnection(
             // Programs that cannot query the terminal (vim, Claude Code's "auto"
             // theme before its OSC 11 reply arrives) read it to pick light or dark.
             ...(colorScheme ? { COLORFGBG: colorScheme === 'light' ? '0;15' : '15;0' } : {}),
+            ...launchEnv,
           },
         });
 

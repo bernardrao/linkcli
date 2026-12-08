@@ -97,6 +97,10 @@ export function createCliApplication(): CliApplication {
       // eslint-disable-next-line boundaries/no-unknown
       await import('../../index.js');
     },
+    attachToSession: async (argumentsList) => {
+      const { readChatTerminalOptions, runChatTerminalClient } = await import('../chat-terminal/index.js');
+      return runChatTerminalClient(readChatTerminalOptions(argumentsList, process.env));
+    },
     startBrowserUseMcp: async () => {
       const { startBrowserUseMcp } = await import('../browser-use/index.js');
       await startBrowserUseMcp();

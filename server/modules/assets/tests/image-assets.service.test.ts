@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -10,8 +9,10 @@ import {
   resolveAttachmentAssetFile,
   resolveImageAssetFile,
 } from '@/modules/assets/services/image-assets.service.js';
+import { getAppDataDir } from '@/shared/app-data-dir.js';
 
-const ASSETS_DIR = path.join(os.homedir(), '.cloudcli', 'assets');
+// Wherever the data folder is on this machine (~/.linkcli, or a legacy one it falls back to).
+const ASSETS_DIR = path.join(getAppDataDir(), 'assets');
 
 test('isAllowedImageMimeType accepts image formats and rejects the rest', () => {
   assert.equal(isAllowedImageMimeType('image/png'), true);

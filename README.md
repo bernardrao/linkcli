@@ -118,7 +118,17 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 | `CLAUDE_CLI_PATH` | `claude` 的完整路径（自动找不到时） | 从 PATH 找 |
 | `DATABASE_PATH` | 账号数据库位置 | `~/.linkcli/auth.db` |
 | `TERMINAL_AUTH` | Shell 页 Terminal 模式的登录方式：`os` 先输入系统密码（以 root 运行时用 `login` 输入用户名和密码，否则 `su` 到服务用户）；`none` 直接进入 shell | `os` |
+| `SHELL_AGENT_MODE` | Shell 页 Claude/Codex/OpenCode 模式运行什么：`shared` 是与网页共用同一个会话的终端客户端（见下）；`native` 改回各家自己的 CLI（`claude --resume` 等，它有自己的一份对话，和网页同时用会分叉） | `shared` |
 | `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS` | 权限确认/提问超过这么多毫秒没回答就拒绝；`0` 一直等 | `0`（一直等） |
+
+### 终端与网页共用会话
+
+会话的 Claude 进程由服务端持有，网页和终端都只是它的窗口：任何一边发的消息、Claude 的回复、权限确认和提问，两边同时看到，在哪边回答都行，不会分叉。
+
+- **Shell 页的 Claude 模式**（Codex、OpenCode 同理）运行的就是这个终端客户端，打开的是当前会话；没有选会话时会在项目里新建一个。
+- **SSH 或任何终端里**：`linkcli attach <会话 ID>`，或 `linkcli attach --project <项目路径>` 新建会话；先输入 LinkCli 的账号密码。会话 ID 在网页地址栏 `/session/` 后面。
+- 回车发送；回合进行中再输入会插入到正在进行的回合里；`Ctrl-C` 停止回合，`Ctrl-D` 退出（只关这个窗口，会话不受影响）。
+- 它是 LinkCli 自己的简洁界面，不是 Claude 的原生 TUI：斜杠命令、`/compact` 这类菜单要在网页里用。需要原生 TUI 时，在 Terminal 模式里自己运行 `claude --resume <ID>`，但那是另一份进程，不要和网页同时往同一个会话里发消息。
 
 ### HTTPS 证书
 
