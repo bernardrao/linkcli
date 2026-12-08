@@ -174,7 +174,7 @@ function getMcpCommand(): { command: string; args: string[] } {
   }
 
   return {
-    command: 'vlink',
+    command: 'linkcli',
     args: ['browser-use-mcp'],
   };
 }

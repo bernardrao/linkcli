@@ -3,21 +3,23 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Where VLink Cli keeps per-user data: the account database, HTTPS
+ * Where LinkCli keeps per-user data: the account database, HTTPS
  * certificates, `.env` settings, uploaded images and browser profiles.
  *
- * It used to be `~/.cloudcli`. The first start of a build that knows about
- * `~/.vlink` copies the old folder across (`copyLegacyDataDir`) and leaves the
- * original untouched, so going back to an older build still finds its data.
+ * It used to be `~/.vlink` (briefly) and before that `~/.cloudcli`. The first
+ * start of a build that knows about `~/.linkcli` copies the newest old folder
+ * across (`copyLegacyDataDir`) and leaves the original untouched, so going back
+ * to an older build still finds its data.
  *
  * This module imports nothing from the app: `load-env.ts` calls it before any
  * other module reads the environment.
  */
 
-export const APP_DATA_DIR_NAME = '.vlink';
-export const LEGACY_DATA_DIR_NAME = '.cloudcli';
+export const APP_DATA_DIR_NAME = '.linkcli';
+/** Earlier names of the folder, newest first; the first one present is copied. */
+export const LEGACY_DATA_DIR_NAMES = ['.vlink', '.cloudcli'] as const;
 /** Set once resolved, so every module and child process agrees on the folder. */
-export const APP_DATA_DIR_ENV = 'VLINK_DATA_DIR';
+export const APP_DATA_DIR_ENV = 'LINKCLI_DATA_DIR';
 
 /**
  * Entries of the old folder that are not copied. `runtime/` is the single
@@ -31,16 +33,26 @@ type CopyResult =
   | { status: 'skipped' }
   | { status: 'failed'; from: string; to: string; error: string };
 
+function findLegacyDataDir(homeDirectory: string): string | null {
+  for (const name of LEGACY_DATA_DIR_NAMES) {
+    const candidate = path.join(homeDirectory, name);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
- * Copies `~/.cloudcli` to `~/.vlink` when only the old folder exists. Copies
+ * Copies `~/.vlink` (else `~/.cloudcli`) to `~/.linkcli` when only an old folder exists. Copies
  * into a temporary sibling and renames it into place, so a copy cut short
- * (or two processes starting at once) never leaves a half-filled `~/.vlink`
+ * (or two processes starting at once) never leaves a half-filled `~/.linkcli`
  * that would then be taken for the real thing.
  */
 export function copyLegacyDataDir(homeDirectory = os.homedir()): CopyResult {
   const target = path.join(homeDirectory, APP_DATA_DIR_NAME);
-  const legacy = path.join(homeDirectory, LEGACY_DATA_DIR_NAME);
-  if (fs.existsSync(target) || !fs.existsSync(legacy)) {
+  const legacy = findLegacyDataDir(homeDirectory);
+  if (fs.existsSync(target) || !legacy) {
     return { status: 'skipped' };
   }
 
@@ -78,8 +90,8 @@ export function copyLegacyDataDir(homeDirectory = os.homedir()): CopyResult {
 }
 
 /**
- * The data folder in use: `$VLINK_DATA_DIR` when set, else `~/.vlink`. Falls
- * back to `~/.cloudcli` only when `~/.vlink` is missing and the old folder
+ * The data folder in use: `$LINKCLI_DATA_DIR` when set, else `~/.linkcli`. Falls
+ * back to an old folder only when `~/.linkcli` is missing and an old one
  * exists, i.e. when the copy above failed: the old login and certificates
  * beat a fresh, empty folder.
  */
@@ -89,8 +101,8 @@ export function getAppDataDir(homeDirectory = os.homedir()): string {
     return path.resolve(configured);
   }
   const target = path.join(homeDirectory, APP_DATA_DIR_NAME);
-  const legacy = path.join(homeDirectory, LEGACY_DATA_DIR_NAME);
-  if (!fs.existsSync(target) && fs.existsSync(legacy)) {
+  const legacy = findLegacyDataDir(homeDirectory);
+  if (!fs.existsSync(target) && legacy) {
     return legacy;
   }
   return target;
@@ -98,7 +110,7 @@ export function getAppDataDir(homeDirectory = os.homedir()): string {
 
 /**
  * Runs the one-time copy, reports it, and pins the result in
- * `$VLINK_DATA_DIR`. Called first thing by `load-env.ts`.
+ * `$LINKCLI_DATA_DIR`. Called first thing by `load-env.ts`.
  */
 export function initAppDataDir(log: (message: string) => void = console.log): string {
   if (!process.env[APP_DATA_DIR_ENV]) {

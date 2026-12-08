@@ -444,7 +444,7 @@
       "versionUnavailable": "Não foi possível ler a versão",
       "updateAvailable": "Atualização disponível: v{{version}}",
       "upToDate": "Atualizada",
-      "bundled": "Vem com o VLink Cli e é atualizada junto com ele.",
+      "bundled": "Vem com o LinkCli e é atualizada junto com ele.",
       "platform": "Gerenciada pela plataforma de hospedagem.",
       "updateTo": "Atualizar para v{{version}}",
       "runUpdater": "Executar atualizador",
@@ -617,7 +617,7 @@
     },
     "managed": {
       "badge": "Gerenciado",
-      "hint": "Gerenciado pelo VLink Cli."
+      "hint": "Gerenciado pelo LinkCli."
     },
     "help": {
       "title": "Sobre MCP do Codex",

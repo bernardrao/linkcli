@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes VLink Cli (and the CloudCLI it is based on) from this machine for the current user (Linux and macOS).
+# Removes LinkCli (and the CloudCLI it is based on) from this machine for the current user (Linux and macOS).
 #
 # Covers every way it is installed: the npm global package (current and the
 # legacy @siteboon/claude-code-ui name), the single executable and its
@@ -17,13 +17,13 @@
 #
 #   --dry-run        Show what would be done, change nothing.
 #   -y, --yes        Do not ask for confirmation.
-#   --keep-data      Keep ~/.vlink, ~/.cloudcli and ~/.claude-code-ui (accounts, database,
+#   --keep-data      Keep ~/.linkcli, ~/.vlink, ~/.cloudcli and ~/.claude-code-ui (accounts, database,
 #                    certificates, plugins) so a reinstall picks them up.
 #   --npm-cache      Also run `npm cache clean --force`.
 #   --source-dir DIR Also delete a git checkout of CloudCLI (repeatable).
 #
 # Run it as the user that installed CloudCLI (not with sudo): data lives under
-# that user's home. For system-wide pieces (the vlink-server or cloudcli-server .deb and its
+# that user's home. For system-wide pieces (the linkcli-server, vlink-server or cloudcli-server .deb and its
 # service, a root-owned global npm prefix) it calls sudo itself.
 
 set -u
@@ -51,14 +51,14 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-NPM_PACKAGES=("vlink-cli" "@cloudcli-ai/cloudcli" "@siteboon/claude-code-ui")
+NPM_PACKAGES=("linkcli" "vlink-cli" "@cloudcli-ai/cloudcli" "@siteboon/claude-code-ui")
 MCP_NAMES=("cloudcli-browser" "cloudcli-browser-use")
 # Command lines of CloudCLI servers, matched from the start so a shell or
 # editor that merely mentions a path is left alone: the executable itself
 # (single executable, its unpacked runtime, npm bin shims) or node running
 # the package's entry script.
-CLOUDCLI_SCRIPT='[^ ]*(vlink-cli/|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui|/\.(vlink|cloudcli)/runtime/|/bin/(vlink|cloudcli)|/bin/claude-code-ui)[^ ]*'
-PROCESS_PATTERN="(^([^ ]*/)?(vlink|cloudcli|claude-code-ui|(vlink|cloudcli)-(linux|darwin)-(x64|arm64))( |\$)|^[^ ]*/\.(vlink|cloudcli)/runtime/[^ ]*( |\$)|^([^ ]*/)?node(js)?( -[^ ]*)* ${CLOUDCLI_SCRIPT}( |\$))"
+CLOUDCLI_SCRIPT='[^ ]*(linkcli/|vlink-cli/|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui|/\.(linkcli|vlink|cloudcli)/runtime/|/bin/(linkcli|vlink|cloudcli)|/bin/claude-code-ui)[^ ]*'
+PROCESS_PATTERN="(^([^ ]*/)?(linkcli|vlink|cloudcli|claude-code-ui|(linkcli|vlink|cloudcli)-(linux|darwin)-(x64|arm64))( |\$)|^[^ ]*/\.(linkcli|vlink|cloudcli)/runtime/[^ ]*( |\$)|^([^ ]*/)?node(js)?( -[^ ]*)* ${CLOUDCLI_SCRIPT}( |\$))"
 OS="$(uname -s)"
 STAMP="$(date +%Y%m%d%H%M%S)"
 WARNINGS=()
@@ -118,11 +118,11 @@ if [ "$HAS_NPM" -eq 1 ]; then
   done
 fi
 
-# `vlink` / `cloudcli` binaries on PATH that are not npm symlinks (the single
+# `linkcli` / `cloudcli` binaries on PATH that are not npm symlinks (the single
 # executable). Ones a .deb package owns go away with the package.
 EXECUTABLES=()
 PROCESS_BINS=()
-for name in vlink cloudcli claude-code-ui; do
+for name in linkcli vlink cloudcli claude-code-ui; do
   while IFS= read -r bin; do
     [ -n "$bin" ] || continue
     target="$(readlink -f "$bin" 2>/dev/null || echo "$bin")"
@@ -146,7 +146,7 @@ done
 PIDS="$(pgrep -f -- "$PROCESS_PATTERN" 2>/dev/null | grep -vx "$$" || true)"
 [ -n "$PIDS" ] && ps -o pid=,args= -p $(echo $PIDS) 2>/dev/null | sed 's/^/  running: /'
 
-DATA_DIRS=("$HOME/.vlink" "$HOME/.cloudcli" "$HOME/.claude-code-ui")
+DATA_DIRS=("$HOME/.linkcli" "$HOME/.vlink" "$HOME/.cloudcli" "$HOME/.claude-code-ui")
 for dir in "${DATA_DIRS[@]}"; do [ -e "$dir" ] && say "  data: $dir ($(du -sh "$dir" 2>/dev/null | cut -f1))"; done
 
 DESKTOP_PATHS=()
@@ -165,15 +165,15 @@ for p in "${DESKTOP_PATHS[@]}"; do [ -e "$p" ] && say "  desktop app: $p"; done
 
 DEB_PACKAGES=""
 command -v dpkg-query >/dev/null 2>&1 && \
-  DEB_PACKAGES="$(dpkg-query -W -f='${Package}\n' 2>/dev/null | grep -iE '^(vlink-server|cloudcli)' || true)"
+  DEB_PACKAGES="$(dpkg-query -W -f='${Package}\n' 2>/dev/null | grep -iE '^(linkcli-server|vlink-server|cloudcli)' || true)"
 [ -n "$DEB_PACKAGES" ] && say "  .deb package: $(echo $DEB_PACKAGES)"
 
 SYSTEMD_USER_UNITS=""; SYSTEMD_SYSTEM_UNITS=""
 if command -v systemctl >/dev/null 2>&1; then
-  SYSTEMD_USER_UNITS="$(systemctl --user list-unit-files --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'vlink-server|cloudcli|claude-code-ui|claudecodeui' || true)"
-  # Loaded units (vlink-server.service, cloudcli-server.service, older cloudcli@alice.service) plus non-template unit files.
+  SYSTEMD_USER_UNITS="$(systemctl --user list-unit-files --no-legend 2>/dev/null | awk '{print $1}' | grep -iE 'linkcli-server|vlink-server|cloudcli|claude-code-ui|claudecodeui' || true)"
+  # Loaded units (linkcli-server.service, vlink-server.service, cloudcli-server.service, older cloudcli@alice.service) plus non-template unit files.
   SYSTEMD_SYSTEM_UNITS="$( { systemctl list-units --all --type=service --no-legend --plain 2>/dev/null; systemctl list-unit-files --type=service --no-legend 2>/dev/null; } \
-    | awk '{print $1}' | grep -iE 'vlink-server|cloudcli|claude-code-ui|claudecodeui' | grep -v '@\.service$' | sort -u || true)"
+    | awk '{print $1}' | grep -iE 'linkcli-server|vlink-server|cloudcli|claude-code-ui|claudecodeui' | grep -v '@\.service$' | sort -u || true)"
   for u in $SYSTEMD_USER_UNITS; do say "  systemd --user service: $u"; done
   for u in $SYSTEMD_SYSTEM_UNITS; do say "  systemd service: $u"; done
 fi
@@ -185,7 +185,7 @@ if command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
       try {
         for (const p of JSON.parse(s)) {
           const cmd = [p.name, p.pm2_env?.pm_exec_path, ...(p.pm2_env?.args ?? [])].join(" ");
-          if (/vlink|cloudcli|claude-code-ui|claudecodeui/i.test(cmd)) console.log(p.name);
+          if (/linkcli|vlink|cloudcli|claude-code-ui|claudecodeui/i.test(cmd)) console.log(p.name);
         }
       } catch {}
     });' 2>/dev/null || true)"
@@ -193,7 +193,7 @@ if command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
 fi
 
 for dir in "${SOURCE_DIRS[@]}"; do
-  if [ -f "$dir/package.json" ] && grep -qE '"name": "(vlink-cli|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui)"' "$dir/package.json"; then
+  if [ -f "$dir/package.json" ] && grep -qE '"name": "(linkcli|vlink-cli|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui)"' "$dir/package.json"; then
     say "  source checkout: $dir"
   else
     warn "$dir does not look like a CloudCLI checkout; it will be left alone"
@@ -201,7 +201,7 @@ for dir in "${SOURCE_DIRS[@]}"; do
 done
 
 say "  MCP entries named ${MCP_NAMES[*]} in Claude/Codex/Cursor/OpenCode configs (if present)"
-[ "$KEEP_DATA" -eq 1 ] && say "  (--keep-data: ~/.vlink, ~/.cloudcli and ~/.claude-code-ui are kept)"
+[ "$KEEP_DATA" -eq 1 ] && say "  (--keep-data: ~/.linkcli, ~/.vlink, ~/.cloudcli and ~/.claude-code-ui are kept)"
 
 if [ "$DRY_RUN" -eq 0 ] && [ "$ASSUME_YES" -eq 0 ]; then
   printf '\nRemove all of the above? [y/N] '
@@ -260,7 +260,7 @@ for pkg in $DEB_PACKAGES; do
   as_root apt-get remove -y --purge "$pkg" || warn "Could not remove the $pkg package"
 done
 for dir in "${SOURCE_DIRS[@]}"; do
-  [ -f "$dir/package.json" ] && grep -qE '"name": "(vlink-cli|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui)"' "$dir/package.json" && remove_path "$dir"
+  [ -f "$dir/package.json" ] && grep -qE '"name": "(linkcli|vlink-cli|@cloudcli-ai/cloudcli|@siteboon/claude-code-ui)"' "$dir/package.json" && remove_path "$dir"
 done
 
 # ------------------------------------------------------------ MCP entries --
@@ -350,4 +350,4 @@ if [ ${#WARNINGS[@]} -gt 0 ]; then
   for w in "${WARNINGS[@]}"; do say "   - $w"; done
 fi
 say "  Not touched: Claude Code / Codex and their data (~/.claude, ~/.codex), Node.js itself,"
-say "  and any .env or custom DATABASE_PATH you pointed outside ~/.vlink or ~/.cloudcli."
+say "  and any .env or custom DATABASE_PATH you pointed outside ~/.linkcli, ~/.vlink or ~/.cloudcli."

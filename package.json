@@ -1,13 +1,13 @@
 {
-  "name": "vlink-cli",
+  "name": "linkcli",
   "version": "1.37.11",
-  "productName": "VLink Cli",
+  "productName": "LinkCli",
   "desktopName": "ai.cloudcli.desktop.desktop",
-  "description": "VLink Cli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
+  "description": "LinkCli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
   "type": "module",
   "main": "dist-server/server/index.js",
   "bin": {
-    "vlink": "dist-server/server/modules/cli/cli.js"
+    "linkcli": "dist-server/server/modules/cli/cli.js"
   },
   "files": [
     "electron/",
@@ -67,7 +67,7 @@
   },
   "build": {
     "appId": "ai.cloudcli.desktop",
-    "productName": "VLink Cli",
+    "productName": "LinkCli",
     "asar": false,
     "artifactName": "cloudcli-desktop-${version}-${os}-${arch}.${ext}",
     "directories": {

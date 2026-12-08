@@ -1,13 +1,13 @@
 /**
- * Entry point embedded in the VLink Cli single executable (Node SEA).
+ * Entry point embedded in the LinkCli single executable (Node SEA).
  *
  * The executable carries the whole application (server build, client build and
  * the traced production node_modules) as one gzipped ustar asset. On first run
- * it is unpacked into ~/.vlink/runtime/<hash>/; later runs reuse that tree.
+ * it is unpacked into ~/.linkcli/runtime/<hash>/; later runs reuse that tree.
  *
  * Usage modes:
- *   vlink [cli args...]              -> runs the VLink Cli command line (default: start server)
- *   vlink /path/to/script.js ...     -> runs a Node script. The server launches helper
+ *   linkcli [cli args...]              -> runs the LinkCli command line (default: start server)
+ *   linkcli /path/to/script.js ...     -> runs a Node script. The server launches helper
  *                                       scripts with process.execPath, which inside a
  *                                       SEA is this executable, so they land here.
  */
@@ -26,18 +26,20 @@ const APP_ENTRY = 'dist-server/server/modules/cli/cli.js';
 const IMPORT_SHIM = 'sea-import-shim.cjs';
 
 /**
- * The per-user data folder: ~/.vlink. The first run of a build that uses it
- * copies the old ~/.cloudcli across (all but the unpack cache) and leaves the
+ * The per-user data folder: ~/.linkcli. The first run of a build that uses it
+ * copies the newest old folder (~/.vlink, else ~/.cloudcli) across (all but the unpack cache) and leaves the
  * original alone; the server's load-env does the same for runs from source.
  * If the copy fails, the old folder stays in use rather than starting empty.
  */
 function getDataDir() {
-  if (process.env.VLINK_DATA_DIR) {
-    return path.resolve(process.env.VLINK_DATA_DIR);
+  if (process.env.LINKCLI_DATA_DIR) {
+    return path.resolve(process.env.LINKCLI_DATA_DIR);
   }
-  const target = path.join(os.homedir(), '.vlink');
-  const legacy = path.join(os.homedir(), '.cloudcli');
-  if (fs.existsSync(target) || !fs.existsSync(legacy)) {
+  const target = path.join(os.homedir(), '.linkcli');
+  const legacy = ['.vlink', '.cloudcli']
+    .map((name) => path.join(os.homedir(), name))
+    .find((candidate) => fs.existsSync(candidate));
+  if (fs.existsSync(target) || !legacy) {
     return target;
   }
   const staging = `${target}.copying-${process.pid}`;
@@ -72,7 +74,7 @@ function getDataDir() {
 }
 
 const DATA_DIR = getDataDir();
-process.env.VLINK_DATA_DIR = DATA_DIR;
+process.env.LINKCLI_DATA_DIR = DATA_DIR;
 
 function getRuntimeRoot() {
   if (process.env.CLOUDCLI_RUNTIME_DIR) {
@@ -187,7 +189,7 @@ function main() {
   }
 
   // The unpacked app dir is a cache replaced on every upgrade, so settings live
-  // in ~/.vlink/.env instead of next to the app.
+  // in ~/.linkcli/.env instead of next to the app.
   if (!process.env.CLOUDCLI_ENV_FILE) {
     process.env.CLOUDCLI_ENV_FILE = path.join(DATA_DIR, '.env');
   }

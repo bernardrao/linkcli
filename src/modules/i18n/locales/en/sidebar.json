@@ -28,7 +28,7 @@
     "runClaudeCli": "Run Claude CLI in a project directory to get started"
   },
   "app": {
-    "title": "VLink Cli",
+    "title": "LinkCli",
     "subtitle": "AI coding assistant interface"
   },
   "sessions": {

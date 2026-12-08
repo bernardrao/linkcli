@@ -94,7 +94,7 @@
     "openInEditor": "Open in Editor"
   },
   "mainContent": {
-    "loading": "Loading VLink Cli",
+    "loading": "Loading LinkCli",
     "settingUpWorkspace": "Setting up your workspace...",
     "chooseProject": "Choose Your Project",
     "selectProjectDescription": "Select a project from the sidebar to start coding with Claude. Each project contains your chat sessions and file history.",
@@ -317,7 +317,7 @@
     "refreshNow": "Refreshing the window now...",
     "refreshIn_one": "This will refresh the window in {{count}} second. If the update doesn't apply, RESTART the environment.",
     "refreshIn_other": "This will refresh the window in {{count}} seconds. If the update doesn't apply, RESTART the environment.",
-    "releaseUpgradeHint": "Download the new release and install it the same way as before (for the deb: sudo apt install ./vlink-server_<version>_amd64.deb)."
+    "releaseUpgradeHint": "Download the new release and install it the same way as before (for the deb: sudo apt install ./linkcli-server_<version>_amd64.deb)."
   },
   "commandPalette": {
     "title": "Command palette",

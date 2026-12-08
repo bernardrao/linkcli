@@ -27,7 +27,7 @@ export const CLOUDCLI_WORDMARK_FONT_FAMILY =
   'ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji';
 
 /** The product name, wherever the app names itself. */
-export const APP_NAME = 'VLink Cli';
+export const APP_NAME = 'LinkCli';
 /** Holder of the copyright in this fork's changes. */
 export const APP_COPYRIGHT = '© 2026 Bernard Rao (vectorlink.cc)';
 /** This fork's public repository: source (AGPL-3.0 §13), releases and issues. */

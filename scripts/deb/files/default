@@ -1,7 +1,7 @@
-# Settings for vlink-server.service. Restart after editing:
-#   sudo systemctl restart vlink-server
-# The user it runs as is in /etc/systemd/system/vlink-server.service.d/user.conf.
-# Per-user settings can also go in ~<user>/.vlink/.env.
+# Settings for linkcli-server.service. Restart after editing:
+#   sudo systemctl restart linkcli-server
+# The user it runs as is in /etc/systemd/system/linkcli-server.service.d/user.conf.
+# Per-user settings can also go in ~<user>/.linkcli/.env.
 
 # Port to listen on.
 #SERVER_PORT=3001
@@ -11,7 +11,7 @@
 #HOST=0.0.0.0
 
 # HTTPS is on by default, with a certificate from a generated local CA (kept
-# in ~/.vlink/tls). Import ~/.vlink/tls/ca.crt on each device once.
+# in ~/.linkcli/tls). Import ~/.linkcli/tls/ca.crt on each device once.
 # Plain HTTP from other machines is redirected to HTTPS. Set false for HTTP only.
 #HTTPS=false
 # Extra host names/IPs the certificate should cover (comma-separated).
@@ -19,8 +19,8 @@
 # Or serve your own certificate (e.g. from acme.sh / certbot) instead of the
 # generated one. Use the full chain, and make both files readable by the
 # service user. Renewed files are picked up within an hour, no restart needed.
-#HTTPS_CERT_FILE=/home/me/.vlink/tls/fullchain.pem
-#HTTPS_KEY_FILE=/home/me/.vlink/tls/privkey.pem
+#HTTPS_CERT_FILE=/home/me/.linkcli/tls/fullchain.pem
+#HTTPS_KEY_FILE=/home/me/.linkcli/tls/privkey.pem
 
 # Full path to the claude CLI, if it is not found automatically.
 #CLAUDE_CLI_PATH=/home/me/.local/bin/claude

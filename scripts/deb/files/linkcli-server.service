@@ -1,19 +1,19 @@
 [Unit]
-Description=VLink Cli web UI for Claude Code
+Description=LinkCli web UI for Claude Code
 Documentation=https://github.com/bernardrao/vlink-cli
 After=network-online.target
 Wants=network-online.target
 # The user to run as is set in this drop-in (written by the package on
 # `sudo apt install`, from the user who ran sudo). Without it the service is
 # skipped rather than run as root.
-ConditionPathExists=/etc/systemd/system/vlink-server.service.d/user.conf
+ConditionPathExists=/etc/systemd/system/linkcli-server.service.d/user.conf
 
 [Service]
 Type=simple
-# VLink Cli drives the user's own Claude Code login, sessions and projects,
+# LinkCli drives the user's own Claude Code login, sessions and projects,
 # so it runs as that user (User= in user.conf) rather than as a service account.
-EnvironmentFile=-/etc/default/vlink
-ExecStart=/usr/lib/vlink/vlink-service
+EnvironmentFile=-/etc/default/linkcli
+ExecStart=/usr/lib/linkcli/linkcli-service
 Restart=on-failure
 RestartSec=5
 # A stop must also end the Claude and shell processes the server started.

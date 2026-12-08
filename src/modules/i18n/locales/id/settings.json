@@ -444,7 +444,7 @@
       "versionUnavailable": "Versi tidak dapat dibaca",
       "updateAvailable": "Pembaruan tersedia: v{{version}}",
       "upToDate": "Sudah terbaru",
-      "bundled": "Disertakan bersama VLink Cli dan diperbarui bersamanya.",
+      "bundled": "Disertakan bersama LinkCli dan diperbarui bersamanya.",
       "platform": "Dikelola oleh platform hosting.",
       "updateTo": "Perbarui ke v{{version}}",
       "runUpdater": "Jalankan pembaru",
@@ -604,7 +604,7 @@
     },
     "managed": {
       "badge": "Dikelola",
-      "hint": "Dikelola oleh VLink Cli."
+      "hint": "Dikelola oleh LinkCli."
     },
     "help": {
       "title": "Tentang MCP Codex",

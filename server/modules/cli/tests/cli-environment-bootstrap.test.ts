@@ -136,8 +136,8 @@ export function createCliApplication() {
     const childEnvironment = { ...process.env };
     delete childEnvironment.VITE_IS_PLATFORM;
     delete childEnvironment.DATABASE_PATH;
-    // Keep the child off the real ~/.vlink (and its one-time copy of ~/.cloudcli).
-    childEnvironment.VLINK_DATA_DIR = fixtureRoot;
+    // Keep the child off the real ~/.linkcli (and its one-time copy of ~/.cloudcli).
+    childEnvironment.LINKCLI_DATA_DIR = fixtureRoot;
     const stdout = execFileSync(
       process.execPath,
       [

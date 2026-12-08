@@ -236,7 +236,7 @@ export function VersionUpgradeModal({
                     <div className="space-y-2">
                         <h3 className="text-sm font-medium text-gray-900 dark:text-white">{t('versionUpdate.manualUpgrade')}</h3>
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                            {t('versionUpdate.releaseUpgradeHint', 'Download the new release and install it the same way as before (for the deb: sudo apt install ./vlink-server_<version>_amd64.deb).')}
+                            {t('versionUpdate.releaseUpgradeHint', 'Download the new release and install it the same way as before (for the deb: sudo apt install ./linkcli-server_<version>_amd64.deb).')}
                         </p>
                     </div>
                 )}

@@ -20,7 +20,7 @@
     "runClaudeCli": "Führ Claude CLI in einem Projektverzeichnis aus, um zu beginnen"
   },
   "app": {
-    "title": "VLink Cli",
+    "title": "LinkCli",
     "subtitle": "KI-Programmierassistent-Oberfläche"
   },
   "sessions": {

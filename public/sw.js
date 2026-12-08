@@ -79,7 +79,7 @@ self.addEventListener('push', event => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: 'VLink Cli', body: event.data.text() };
+    payload = { title: 'LinkCli', body: event.data.text() };
   }
 
   const options = {
@@ -92,7 +92,7 @@ self.addEventListener('push', event => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'VLink Cli', options)
+    self.registration.showNotification(payload.title || 'LinkCli', options)
   );
 });
 

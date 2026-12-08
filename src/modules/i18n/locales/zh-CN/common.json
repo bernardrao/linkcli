@@ -94,7 +94,7 @@
     "openInEditor": "在编辑器中打开"
   },
   "mainContent": {
-    "loading": "正在加载 VLink Cli",
+    "loading": "正在加载 LinkCli",
     "settingUpWorkspace": "正在设置您的工作空间...",
     "chooseProject": "选择您的项目",
     "selectProjectDescription": "从侧边栏选择一个项目以开始使用 Claude 进行编程。每个项目包含您的聊天会话和文件历史。",
@@ -317,7 +317,7 @@
     "refreshNow": "正在刷新窗口...",
     "refreshIn_one": "窗口将在 {{count}} 秒后刷新。如果更新未生效，请重启运行环境。",
     "refreshIn_other": "窗口将在 {{count}} 秒后刷新。如果更新未生效，请重启运行环境。",
-    "releaseUpgradeHint": "下载新版本，按原来的方式安装（deb 包：sudo apt install ./vlink-server_<版本>_amd64.deb）。"
+    "releaseUpgradeHint": "下载新版本，按原来的方式安装（deb 包：sudo apt install ./linkcli-server_<版本>_amd64.deb）。"
   },
   "commandPalette": {
     "title": "命令面板",

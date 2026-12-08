@@ -58,8 +58,8 @@ async function createCertificateAuthority(keyPath: string, certPath: string): Pr
   const now = Date.now();
   const authority = await selfsigned.generate(
     [
-      { name: 'commonName', value: `VLink Cli Local CA (${os.hostname()})` },
-      { name: 'organizationName', value: 'VLink Cli' },
+      { name: 'commonName', value: `LinkCli Local CA (${os.hostname()})` },
+      { name: 'organizationName', value: 'LinkCli' },
     ],
     {
       keyType: 'ec',
@@ -149,7 +149,7 @@ export function isServerCertificateCurrent(
  *
  * HTTPS_CERT_FILE / HTTPS_KEY_FILE select an operator-supplied certificate.
  * Otherwise a local CA and a server certificate signed by it are kept in
- * ~/.vlink/tls (or HTTPS_CERT_DIR): the CA is created once, and the server
+ * ~/.linkcli/tls (or HTTPS_CERT_DIR): the CA is created once, and the server
  * certificate is reissued whenever it nears expiry or the machine's addresses change.
  */
 export async function ensureHttpsCredentials(): Promise<HttpsCredentials> {
@@ -232,7 +232,7 @@ export function watchHttpsCredentials(
 
 /**
  * HTTPS is on unless HTTPS=false (or 0/no/off) in the environment, set directly,
- * in .env, or by `vlink --http`. Loopback plain HTTP keeps working either way
+ * in .env, or by `linkcli --http`. Loopback plain HTTP keeps working either way
  * (desktop app, dev server, local tools); other machines are redirected to HTTPS.
  */
 export function isHttpsEnabled(): boolean {

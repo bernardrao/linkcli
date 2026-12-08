@@ -396,7 +396,7 @@ let hasLoggedThemeSettingsFileError = false;
 /**
  * Returns a settings file that holds only `{"theme": theme}`, writing it when
  * it is missing or differs. It lives in the app's own data folder
- * (`~/.vlink`, like the chat assets); the user's Claude config is never
+ * (`~/.linkcli`, like the chat assets); the user's Claude config is never
  * written. The write goes through a temp file and a rename, so a CLI starting
  * at the same time never reads half a file. Returns null, and logs once, when
  * the file cannot be written (a read-only home, say): the launch then simply

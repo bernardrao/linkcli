@@ -173,7 +173,7 @@ app.use('/api/file-tree', authenticateToken, parseAuthenticatedBody, fileTreeRou
 // Projects API Routes (protected)
 app.use('/api/projects', authenticateToken, parseAuthenticatedBody, projectModuleRoutes);
 
-// Chat attachment upload/serving (global ~/.vlink/assets store, protected)
+// Chat attachment upload/serving (global ~/.linkcli/assets store, protected)
 app.use('/api/assets', authenticateToken, parseAuthenticatedBody, assetsRoutes);
 
 // Git API Routes (protected)
@@ -243,7 +243,7 @@ app.use(express.static(path.join(APP_ROOT, 'dist'), {
 // Frontend now uses window.location for WebSocket URLs
 
 // Chat uploads live under /api/assets (server/modules/assets), which stores
-// images and general files in the global ~/.vlink/assets folder.
+// images and general files in the global ~/.linkcli/assets folder.
 
 // Serve React app for all other routes (excluding static files)
 app.get('*', (req, res) => {
@@ -402,15 +402,15 @@ async function startServer() {
 
             console.log('');
             console.log(terminalTextStyles.dim('═'.repeat(63)));
-            console.log(`  ${terminalTextStyles.bright('VLink Cli Server - Ready')}`);
+            console.log(`  ${terminalTextStyles.bright('LinkCli Server - Ready')}`);
             console.log(terminalTextStyles.dim('═'.repeat(63)));
             console.log('');
             console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright(PUBLIC_PROTOCOL + '://' + DISPLAY_HOST + ':' + SERVER_PORT)}`);
             if (httpsCredentials?.caCertPath) {
-                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /vlink-ca.crt)`);
+                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /linkcli-ca.crt)`);
             }
             console.log(`${terminalTextStyles.info('[INFO]')} Installed at: ${terminalTextStyles.dim(appInstallPath)}`);
-            console.log(`${terminalTextStyles.tip('[TIP]')}  Run "vlink status" for full configuration details`);
+            console.log(`${terminalTextStyles.tip('[TIP]')}  Run "linkcli status" for full configuration details`);
             console.log('');
 
             // OpenCode turn servers a killed CloudCLI process left behind keep
@@ -418,7 +418,7 @@ async function startServer() {
             void reapOrphanedOpenCodeServers()
                 .then((count) => {
                     if (count > 0) {
-                        console.log(`${terminalTextStyles.info('[INFO]')} Stopped ${count} OpenCode server(s) left running by an earlier VLink Cli process`);
+                        console.log(`${terminalTextStyles.info('[INFO]')} Stopped ${count} OpenCode server(s) left running by an earlier LinkCli process`);
                     }
                 })
                 .catch((error) => {

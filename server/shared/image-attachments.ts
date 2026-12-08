@@ -5,7 +5,7 @@ import { getAppDataDir } from './app-data-dir.js';
 /**
  * Shared chat-attachment plumbing for every provider runtime.
  *
- * Uploaded chat files are persisted once in the global `~/.vlink/assets`
+ * Uploaded chat files are persisted once in the global `~/.linkcli/assets`
  * folder and referenced by absolute path everywhere else:
  * - Claude: paths are read back into base64 `image` content blocks.
  * - Codex: paths become `local_image` input items.

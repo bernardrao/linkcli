@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Builds a single VLink Cli executable for the current platform (Node SEA).
+ * Builds a single LinkCli executable for the current platform (Node SEA).
  *
  *   npm run build            # client + server builds must exist first
- *   npm run build:sea        # -> release/sea/vlink-<platform>-<arch>
+ *   npm run build:sea        # -> release/sea/linkcli-<platform>-<arch>
  *
  * The executable embeds the Node runtime that runs this script, plus a gzipped
  * archive of the application: package.json, dist/, public/, the compiled server
@@ -150,7 +150,7 @@ async function main() {
   execFileSync(process.execPath, ['--experimental-sea-config', seaConfigPath], { stdio: 'inherit' });
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const outputPath = path.join(OUT_DIR, `vlink-${TARGET}`);
+  const outputPath = path.join(OUT_DIR, `linkcli-${TARGET}`);
   fs.copyFileSync(process.execPath, outputPath);
   fs.chmodSync(outputPath, 0o755);
   execFileSync(

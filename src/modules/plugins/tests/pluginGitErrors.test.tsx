@@ -171,7 +171,7 @@ it('localizes installed and recommended plugin cards in Korean', async () => {
   try {
     renderPluginSettings();
     expect(await screen.findByRole('checkbox', { name: '비활성화 터미널' })).toBeTruthy();
-    expect(screen.getByText('VLink Cli에서 셸을 사용할 수 있는 통합 웹 터미널입니다.')).toBeTruthy();
+    expect(screen.getByText('LinkCli에서 셸을 사용할 수 있는 통합 웹 터미널입니다.')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: '비활성화 Codex 사용량' })).toBeTruthy();
     expect(screen.getByText('Claude 사용량')).toBeTruthy();
     expect(screen.getByText('Private Demo')).toBeTruthy();

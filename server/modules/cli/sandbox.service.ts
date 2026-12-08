@@ -109,8 +109,8 @@ function showSandboxHelp(output: CliOutput): void {
 ${terminalTextStyles.bright('CloudCLI Sandbox')} — Run CloudCLI inside Docker Sandboxes
 
 Usage:
-  vlink sandbox <workspace>               Create and start a sandbox
-  vlink sandbox <subcommand> [name]       Manage sandboxes
+  linkcli sandbox <workspace>               Create and start a sandbox
+  linkcli sandbox <subcommand> [name]       Manage sandboxes
 
 Subcommands:
   ${terminalTextStyles.bright('(default)')}    Create a sandbox and start the web UI
@@ -129,13 +129,13 @@ Options:
       --port <port>         Host port for the web UI (default: 3001)
 
 Examples:
-  $ vlink sandbox ~/my-project
-  $ vlink sandbox ~/my-project --agent codex --port 8080
-  $ vlink sandbox ~/my-project --env SERVER_PORT=8080 --env HOST=0.0.0.0
-  $ vlink sandbox ls
-  $ vlink sandbox stop my-project
-  $ vlink sandbox start my-project
-  $ vlink sandbox rm my-project
+  $ linkcli sandbox ~/my-project
+  $ linkcli sandbox ~/my-project --agent codex --port 8080
+  $ linkcli sandbox ~/my-project --env SERVER_PORT=8080 --env HOST=0.0.0.0
+  $ linkcli sandbox ls
+  $ linkcli sandbox stop my-project
+  $ linkcli sandbox start my-project
+  $ linkcli sandbox rm my-project
 
 Prerequisites:
   1. Install sbx CLI: https://docs.docker.com/ai/sandboxes/get-started/
@@ -160,7 +160,7 @@ function requireSandboxName(options: SandboxOptions, output: CliOutput): string 
     return options.name;
   }
 
-  output.error(`\n${terminalTextStyles.error('❌')} Sandbox name required: vlink sandbox ${options.subcommand} <name>\n`);
+  output.error(`\n${terminalTextStyles.error('❌')} Sandbox name required: linkcli sandbox ${options.subcommand} <name>\n`);
   return null;
 }
 
@@ -298,9 +298,9 @@ export function createSandboxCommandService(
         case 'create': {
           if (!options.workspace) {
             dependencies.output.error(
-              `\n${terminalTextStyles.error('❌')} Workspace path required: vlink sandbox <path>\n`,
+              `\n${terminalTextStyles.error('❌')} Workspace path required: linkcli sandbox <path>\n`,
             );
-            dependencies.output.log(`   Example: ${terminalTextStyles.bright('vlink sandbox ~/my-project')}\n`);
+            dependencies.output.log(`   Example: ${terminalTextStyles.bright('linkcli sandbox ~/my-project')}\n`);
             return 1;
           }
 

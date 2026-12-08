@@ -398,7 +398,7 @@
       "versionUnavailable": "バージョンを取得できませんでした",
       "updateAvailable": "アップデートあり: v{{version}}",
       "upToDate": "最新です",
-      "bundled": "VLink Cli に同梱されており、VLink Cli と一緒に更新されます。",
+      "bundled": "LinkCli に同梱されており、LinkCli と一緒に更新されます。",
       "platform": "ホスティングプラットフォームが管理しています。",
       "updateTo": "v{{version}} に更新",
       "runUpdater": "アップデーターを実行",

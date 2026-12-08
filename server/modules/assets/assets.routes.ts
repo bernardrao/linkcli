@@ -47,7 +47,7 @@ const attachmentUpload = multer({
 });
 
 /**
- * Stores chat image attachments in the global `~/.vlink/assets` folder and
+ * Stores chat image attachments in the global `~/.linkcli/assets` folder and
  * returns their absolute paths for use in provider prompts and chat history.
  */
 router.post('/images', createAssetUploadMiddleware(upload.array('images', IMAGE_UPLOAD_LIMITS.files), {

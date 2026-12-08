@@ -1,7 +1,7 @@
 {
-  "name": "VLink Cli",
-  "short_name": "VLink Cli",
-  "description": "VLink Cli web application",
+  "name": "LinkCli",
+  "short_name": "LinkCli",
+  "description": "LinkCli web application",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

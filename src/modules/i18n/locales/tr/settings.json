@@ -450,7 +450,7 @@
       "versionUnavailable": "Sürüm okunamadı",
       "updateAvailable": "Güncelleme var: v{{version}}",
       "upToDate": "Güncel",
-      "bundled": "VLink Cli ile birlikte gelir ve onunla birlikte güncellenir.",
+      "bundled": "LinkCli ile birlikte gelir ve onunla birlikte güncellenir.",
       "platform": "Barındırma platformu tarafından yönetilir.",
       "updateTo": "v{{version}} sürümüne güncelle",
       "runUpdater": "Güncelleyiciyi çalıştır",
@@ -623,7 +623,7 @@
     },
     "managed": {
       "badge": "Yönetilen",
-      "hint": "VLink Cli tarafından yönetiliyor."
+      "hint": "LinkCli tarafından yönetiliyor."
     },
     "help": {
       "title": "Codex MCP Hakkında",

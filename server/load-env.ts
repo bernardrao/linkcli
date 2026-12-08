@@ -40,7 +40,7 @@ try {
   console.error('No .env file found or error reading it:', e.message);
 }
 
-// Settle the per-user data folder (~/.vlink, copied once from ~/.cloudcli)
+// Settle the per-user data folder (~/.linkcli, copied once from ~/.cloudcli)
 // before any module derives a path from it.
 const APP_DATA_DIR = initAppDataDir();
 

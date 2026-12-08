@@ -9,15 +9,15 @@ import { getLocalCaCertificatePath } from './https-certificate.service.js';
  */
 export function createHttpsRoutes(): express.Router {
   const router = express.Router();
-  // /cloudcli-ca.crt is the name earlier builds printed; it keeps working.
-  router.get(['/vlink-ca.crt', '/cloudcli-ca.crt'], (_request, response) => {
+  // /vlink-ca.crt and /cloudcli-ca.crt are the names earlier builds printed; they keep working.
+  router.get(['/linkcli-ca.crt', '/vlink-ca.crt', '/cloudcli-ca.crt'], (_request, response) => {
     const caCertPath = getLocalCaCertificatePath();
     if (!caCertPath) {
       response.status(404).end();
       return;
     }
     response.type('application/x-x509-ca-cert');
-    response.setHeader('Content-Disposition', 'attachment; filename="vlink-ca.crt"');
+    response.setHeader('Content-Disposition', 'attachment; filename="linkcli-ca.crt"');
     response.sendFile(caCertPath);
   });
   return router;

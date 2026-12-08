@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Builds release/deb/vlink-server_<version>_amd64.deb from the single
+# Builds release/deb/linkcli-server_<version>_amd64.deb from the single
 # executable (run `npm run build:sea` first).
 #
 # The package installs:
-#   /usr/lib/vlink/vlink                the single executable
-#   /usr/lib/vlink/vlink-service        systemd start wrapper (finds the user's claude CLI)
-#   /usr/bin/vlink                      -> /usr/lib/vlink/vlink
-#   /lib/systemd/system/vlink-server.service
-#   /etc/default/vlink                  settings (port, HTTPS, ...)
+#   /usr/lib/linkcli/linkcli                the single executable
+#   /usr/lib/linkcli/linkcli-service        systemd start wrapper (finds the user's claude CLI)
+#   /usr/bin/linkcli                      -> /usr/lib/linkcli/linkcli
+#   /lib/systemd/system/linkcli-server.service
+#   /etc/default/linkcli                  settings (port, HTTPS, ...)
 #
-# The service runs as a real user, because VLink Cli works with that user's
-# Claude Code login and projects. `sudo apt install ./vlink-server_*.deb`
-# records the sudo user in /etc/systemd/system/vlink-server.service.d/user.conf
+# The service runs as a real user, because LinkCli works with that user's
+# Claude Code login and projects. `sudo apt install ./linkcli-server_*.deb`
+# records the sudo user in /etc/systemd/system/linkcli-server.service.d/user.conf
 # and starts it; without that file the service does not start.
 #
-# It replaces the earlier cloudcli-server package: apt removes that one, and
-# the first install carries over its user and its /etc/default/cloudcli
-# settings (the old files are left in place).
+# It replaces the earlier vlink-server and cloudcli-server packages: apt
+# removes them, and the first install carries over the user and the
+# /etc/default/vlink or /etc/default/cloudcli settings (old files stay put).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/scripts/deb"
-EXECUTABLE="$ROOT/release/sea/vlink-linux-x64"
+EXECUTABLE="$ROOT/release/sea/linkcli-linux-x64"
 OUT_DIR="$ROOT/release/deb"
-PACKAGE=vlink-server
+PACKAGE=linkcli-server
 ARCH=amd64
 
 [ -x "$EXECUTABLE" ] || { echo "Missing $EXECUTABLE — run: npm run build:sea" >&2; exit 1; }
@@ -33,12 +33,12 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/${PACKAGE}_${VERSION}_${ARCH}"
 
-install -d "$PKG/DEBIAN" "$PKG/usr/lib/vlink" "$PKG/usr/bin" "$PKG/lib/systemd/system" "$PKG/etc/default"
-install -m 0755 "$EXECUTABLE" "$PKG/usr/lib/vlink/vlink"
-install -m 0755 "$HERE/files/vlink-service" "$PKG/usr/lib/vlink/vlink-service"
-ln -s /usr/lib/vlink/vlink "$PKG/usr/bin/vlink"
-install -m 0644 "$HERE/files/vlink-server.service" "$PKG/lib/systemd/system/vlink-server.service"
-install -m 0644 "$HERE/files/default" "$PKG/etc/default/vlink"
+install -d "$PKG/DEBIAN" "$PKG/usr/lib/linkcli" "$PKG/usr/bin" "$PKG/lib/systemd/system" "$PKG/etc/default"
+install -m 0755 "$EXECUTABLE" "$PKG/usr/lib/linkcli/linkcli"
+install -m 0755 "$HERE/files/linkcli-service" "$PKG/usr/lib/linkcli/linkcli-service"
+ln -s /usr/lib/linkcli/linkcli "$PKG/usr/bin/linkcli"
+install -m 0644 "$HERE/files/linkcli-server.service" "$PKG/lib/systemd/system/linkcli-server.service"
+install -m 0644 "$HERE/files/default" "$PKG/etc/default/linkcli"
 
 INSTALLED_KB="$(du -sk "$PKG" | cut -f1)"
 cat > "$PKG/DEBIAN/control" <<EOF
@@ -49,55 +49,62 @@ Maintainer: Bernard Rao (vectorlink.cc) <4737019+bernardrao@users.noreply.github
 Installed-Size: $INSTALLED_KB
 Depends: libc6 (>= 2.28)
 Recommends: git
-Conflicts: cloudcli-server
-Replaces: cloudcli-server
+Conflicts: vlink-server, cloudcli-server
+Replaces: vlink-server, cloudcli-server
 Section: devel
 Priority: optional
 Homepage: https://github.com/bernardrao/vlink-cli
-Description: VLink Cli web UI for Claude Code, as a system service
+Description: LinkCli web UI for Claude Code, as a system service
  Single self-contained executable (Node.js runtime included) plus a
- systemd service, vlink-server, that serves the VLink Cli web UI for
+ systemd service, linkcli-server, that serves the LinkCli web UI for
  that user's Claude Code sessions. The claude CLI must be installed for
  that user. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).
 EOF
 
-echo "/etc/default/vlink" > "$PKG/DEBIAN/conffiles"
+echo "/etc/default/linkcli" > "$PKG/DEBIAN/conffiles"
 
 cat > "$PKG/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 [ "$1" = "configure" ] || exit 0
 
-SETTINGS=/etc/default/vlink
-OLD_SETTINGS=/etc/default/cloudcli
-MIGRATED_MARK="# --- carried over from $OLD_SETTINGS"
+SETTINGS=/etc/default/linkcli
 
-# Moving over from cloudcli-server: append the settings that were in use
-# there (uncommented lines) to ours, once. The old file stays as it was.
-if [ -z "$2" ] && [ -f "$OLD_SETTINGS" ] && ! grep -qF "$MIGRATED_MARK" "$SETTINGS" 2>/dev/null; then
-  active="$(grep -E '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=' "$OLD_SETTINGS" || true)"
-  if [ -n "$active" ]; then
-    printf '\n%s\n%s\n' "$MIGRATED_MARK" "$active" >> "$SETTINGS"
-    echo "Carried over settings from $OLD_SETTINGS to $SETTINGS."
-  fi
+# Moving over from vlink-server or cloudcli-server: append the settings that
+# were in use there (uncommented lines) to ours, once, from the newer of the
+# two. The old file stays as it was.
+if [ -z "$2" ] && ! grep -qF "# --- carried over from /etc/default/" "$SETTINGS" 2>/dev/null; then
+  for OLD_SETTINGS in /etc/default/vlink /etc/default/cloudcli; do
+    [ -f "$OLD_SETTINGS" ] || continue
+    # Lines vlink-server itself carried over from cloudcli come along too.
+    active="$(grep -E '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=' "$OLD_SETTINGS" || true)"
+    if [ -n "$active" ]; then
+      printf '\n%s\n%s\n' "# --- carried over from $OLD_SETTINGS" "$active" >> "$SETTINGS"
+      echo "Carried over settings from $OLD_SETTINGS to $SETTINGS."
+    fi
+    break
+  done
 fi
 
 command -v systemctl >/dev/null 2>&1 || exit 0
 [ -d /run/systemd/system ] || exit 0
 
-UNIT=vlink-server.service
+UNIT=linkcli-server.service
 DROPIN_DIR=/etc/systemd/system/$UNIT.d
 DROPIN=$DROPIN_DIR/user.conf
 
 write_user() {
   mkdir -p "$DROPIN_DIR"
-  printf '# Written by the vlink-server package. Change the user here, then:\n#   sudo systemctl daemon-reload && sudo systemctl restart vlink-server\n[Service]\nUser=%s\n' "$1" > "$DROPIN"
+  printf '# Written by the linkcli-server package. Change the user here, then:\n#   sudo systemctl daemon-reload && sudo systemctl restart linkcli-server\n[Service]\nUser=%s\n' "$1" > "$DROPIN"
 }
 
-# The user an earlier package ran as: cloudcli-server's drop-in, or the even
-# older cloudcli@<user> instances (stopped and unlinked here; their unit file
-# went away with that package).
-old_user="$(sed -n 's/^User=//p' /etc/systemd/system/cloudcli-server.service.d/user.conf 2>/dev/null | tail -n 1)"
+# The user an earlier package ran as: vlink-server's or cloudcli-server's
+# drop-in, or the even older cloudcli@<user> instances (stopped and unlinked
+# here; their unit file went away with that package).
+old_user=""
+for old_dropin in /etc/systemd/system/vlink-server.service.d/user.conf /etc/systemd/system/cloudcli-server.service.d/user.conf; do
+  [ -n "$old_user" ] || old_user="$(sed -n 's/^User=//p' "$old_dropin" 2>/dev/null | tail -n 1)"
+done
 for link in /etc/systemd/system/multi-user.target.wants/cloudcli@*.service; do
   [ -e "$link" ] || [ -L "$link" ] || continue
   name="$(basename "$link" .service)"
@@ -116,24 +123,24 @@ fi
 systemctl daemon-reload || true
 
 if [ ! -f "$DROPIN" ]; then
-  echo "Choose the user VLink Cli runs as, then start it:"
+  echo "Choose the user LinkCli runs as, then start it:"
   # printf %s: the \\n in the suggested command must reach the terminal as typed.
   printf '%s\n' "  sudo mkdir -p $DROPIN_DIR && printf '[Service]\\nUser=<user>\\n' | sudo tee $DROPIN"
-  echo "  sudo systemctl daemon-reload && sudo systemctl enable --now vlink-server"
+  echo "  sudo systemctl daemon-reload && sudo systemctl enable --now linkcli-server"
   exit 0
 fi
 
 user="$(sed -n 's/^User=//p' "$DROPIN" | tail -n 1)"
 if [ -z "$2" ] || [ -n "$old_user" ]; then
-  # First install, or moving over from cloudcli-server / cloudcli@<user>.
+  # First install, or moving over from vlink-server / cloudcli-server / cloudcli@<user>.
   systemctl enable --now "$UNIT" || true
 elif systemctl is-enabled --quiet "$UNIT" 2>/dev/null; then
   # Upgrade: pick up the new build.
   systemctl restart "$UNIT" || true
 fi
 port="$(sed -n 's/^SERVER_PORT=//p' "$SETTINGS" | tail -n 1)"
-echo "VLink Cli runs as $user on port ${port:-3001}:  systemctl status vlink-server"
-echo "Its data is in ~$user/.vlink (copied from ~$user/.cloudcli on first start, which is kept)."
+echo "LinkCli runs as $user on port ${port:-3001}:  systemctl status linkcli-server"
+echo "Its data is in ~$user/.linkcli (copied from ~$user/.vlink or ~$user/.cloudcli on first start; the old folder is kept)."
 exit 0
 EOF
 
@@ -143,7 +150,7 @@ set -e
 [ "$1" = "remove" ] || [ "$1" = "purge" ] || exit 0
 command -v systemctl >/dev/null 2>&1 || exit 0
 [ -d /run/systemd/system ] || exit 0
-systemctl disable --now vlink-server.service || true
+systemctl disable --now linkcli-server.service || true
 exit 0
 EOF
 
@@ -154,8 +161,8 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
 fi
 if [ "$1" = "purge" ]; then
-  rm -rf /etc/systemd/system/vlink-server.service.d
-  echo "Per-user data (~/.vlink) is kept. To remove it and everything else: scripts/uninstall.sh"
+  rm -rf /etc/systemd/system/linkcli-server.service.d
+  echo "Per-user data (~/.linkcli) is kept. To remove it and everything else: scripts/uninstall.sh"
 fi
 exit 0
 EOF
