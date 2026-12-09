@@ -1,3 +1,4 @@
+import { createPrivateKey, X509Certificate } from 'node:crypto';
 import path from 'node:path';
 
 import type {
@@ -35,7 +36,12 @@ type ParsedCliArguments = {
     https?: boolean;
   };
   remainingArguments: string[];
+  /** First option the parser did not recognise; the CLI refuses to run rather than ignore it. */
+  unknownOption?: string;
 };
+
+// Commands a mistyped `--<command>` option is pointed back to.
+const CLI_COMMAND_NAMES = ['start', 'status', 'info', 'help', 'version', 'update', 'attach', 'sandbox'];
 
 function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
   const parsedArguments: ParsedCliArguments = {
@@ -62,7 +68,11 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
       parsedArguments.command = 'help';
     } else if (argument === '--version' || argument === '-v') {
       parsedArguments.command = 'version';
-    } else if (!argument.startsWith('-')) {
+    } else if (argument.startsWith('-')) {
+      // An ignored option used to fall through to `start`, so a typo such as
+      // `--status` launched a second server in the foreground.
+      parsedArguments.unknownOption ??= argument;
+    } else {
       parsedArguments.command = argument;
       if (argument === 'sandbox' || argument === 'attach') {
         parsedArguments.remainingArguments = argumentsList.slice(argumentIndex + 1);
@@ -89,7 +99,10 @@ function showStatus(dependencies: CliServiceDependencies): void {
   const databasePath = environment.DATABASE_PATH || dependencies.defaultDatabasePath;
   const databaseExists = fileSystem.pathExists(databasePath);
   const claudeProjectsPath = path.join(dependencies.homeDirectory, '.claude', 'projects');
-  const environmentFilePath = path.join(dependencies.applicationRoot, '.env');
+  // The same file load-env.ts reads: the packaged build points CLOUDCLI_ENV_FILE at ~/.linkcli/.env.
+  const environmentFilePath = environment.CLOUDCLI_ENV_FILE || path.join(dependencies.applicationRoot, '.env');
+  const httpsEnabled = isHttpsSettingOn(environment.HTTPS);
+  const serverPort = environment.SERVER_PORT || environment.PORT || '3001';
 
   output.log(`\n${terminalTextStyles.bright('LinkCli - Status')}\n`);
   output.log(terminalTextStyles.dim('═'.repeat(60)));
@@ -113,6 +126,7 @@ function showStatus(dependencies: CliServiceDependencies): void {
   output.log(`       DATABASE_PATH: ${terminalTextStyles.dim(environment.DATABASE_PATH || '(using default location)')}`);
   output.log(`       CLAUDE_CLI_PATH: ${terminalTextStyles.dim(environment.CLAUDE_CLI_PATH || 'claude (default)')}`);
   output.log(`       CONTEXT_WINDOW: ${terminalTextStyles.dim(environment.CONTEXT_WINDOW || '160000 (default)')}`);
+  showHttpsStatus(dependencies, httpsEnabled);
   output.log(`\n${terminalTextStyles.info('[INFO]')} Claude Projects Folder:`);
   output.log(`       ${terminalTextStyles.dim(claudeProjectsPath)}`);
   output.log(`       Status: ${fileSystem.pathExists(claudeProjectsPath)
@@ -122,13 +136,86 @@ function showStatus(dependencies: CliServiceDependencies): void {
   output.log(`       ${terminalTextStyles.dim(environmentFilePath)}`);
   output.log(`       Status: ${fileSystem.pathExists(environmentFilePath)
     ? terminalTextStyles.ok('[OK] Exists')
-    : terminalTextStyles.warn('[WARN] Not found (using defaults)')}`);
+    : terminalTextStyles.dim('Not found (optional)')}`);
+  if (fileSystem.pathExists(SERVICE_SETTINGS_FILE)) {
+    // systemd reads this file for the service; a shell running `linkcli status` does not.
+    output.log(`       ${terminalTextStyles.dim(SERVICE_SETTINGS_FILE)} ${terminalTextStyles.dim('(service settings, read by systemd only)')}`);
+    output.log(`       ${terminalTextStyles.dim('To see the service\'s view: set -a; . /etc/default/linkcli; set +a; linkcli status')}`);
+  }
   output.log(`\n${terminalTextStyles.dim('═'.repeat(60))}`);
   output.log(`\n${terminalTextStyles.tip('[TIP]')} Hints:`);
   output.log(`      ${terminalTextStyles.dim('>')} Use ${terminalTextStyles.bright('linkcli --port 8080')} to run on a custom port`);
   output.log(`      ${terminalTextStyles.dim('>')} Use ${terminalTextStyles.bright('linkcli --database-path /path/to/db')} for custom database`);
   output.log(`      ${terminalTextStyles.dim('>')} Run ${terminalTextStyles.bright('linkcli help')} for all options`);
-  output.log(`      ${terminalTextStyles.dim('>')} Access the UI at http://localhost:${environment.SERVER_PORT || environment.PORT || '3001'}\n`);
+  output.log(`      ${terminalTextStyles.dim('>')} Access the UI at ${httpsEnabled ? 'https' : 'http'}://localhost:${serverPort}\n`);
+}
+
+// Settings file the deb's systemd unit loads (EnvironmentFile=).
+const SERVICE_SETTINGS_FILE = '/etc/default/linkcli';
+
+/** Mirrors isHttpsEnabled() in the https module: HTTPS is on unless HTTPS is 0/false/no/off. */
+function isHttpsSettingOn(value: string | undefined): boolean {
+  return !/^(0|false|no|off)$/i.test(String(value ?? '').trim());
+}
+
+function describeReadError(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  if (code === 'ENOENT') return 'file not found';
+  if (code === 'EACCES') return 'permission denied (the service user must be able to read it)';
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Prints which certificate HTTPS serves and, for HTTPS_CERT_FILE/HTTPS_KEY_FILE,
+ * whether both files are readable, whom the certificate is for, when it expires
+ * and whether the key belongs to it — the checks that otherwise only fail at startup.
+ */
+function showHttpsStatus(dependencies: CliServiceDependencies, httpsEnabled: boolean): void {
+  const { environment, fileSystem, output } = dependencies;
+  output.log(`\n${terminalTextStyles.info('[INFO]')} HTTPS:`);
+  if (!httpsEnabled) {
+    output.log(`       ${terminalTextStyles.dim('Off (HTTPS=' + environment.HTTPS + ')')}`);
+    return;
+  }
+
+  const certFile = environment.HTTPS_CERT_FILE;
+  const keyFile = environment.HTTPS_KEY_FILE;
+  if (!certFile && !keyFile) {
+    const directory = environment.HTTPS_CERT_DIR || path.join(path.dirname(dependencies.defaultDatabasePath), 'tls');
+    output.log(`       Certificate: ${terminalTextStyles.dim('generated by the local CA in ' + directory)}`);
+    output.log(`       ${terminalTextStyles.dim('Devices must trust ' + path.join(directory, 'ca.crt') + ' once')}`);
+    return;
+  }
+  if (!certFile || !keyFile) {
+    output.log(`       ${terminalTextStyles.error('[ERROR]')} HTTPS_CERT_FILE and HTTPS_KEY_FILE must be set together`);
+    return;
+  }
+
+  output.log(`       Certificate: ${terminalTextStyles.dim(certFile)}`);
+  let certificate: X509Certificate | null = null;
+  try {
+    certificate = new X509Certificate(fileSystem.readTextFile(certFile));
+    const daysLeft = Math.floor((Date.parse(certificate.validTo) - Date.now()) / 86_400_000);
+    const expiry = `${new Date(certificate.validTo).toISOString().slice(0, 10)} (${daysLeft} days left)`;
+    output.log(`       Status: ${daysLeft < 0 ? terminalTextStyles.error('[ERROR] Expired') : terminalTextStyles.ok('[OK] Readable')}`);
+    output.log(`       Names: ${terminalTextStyles.dim(certificate.subjectAltName || certificate.subject)}`);
+    output.log(`       Issuer: ${terminalTextStyles.dim(certificate.issuer.replace(/\n/g, ', '))}`);
+    output.log(`       Expires: ${daysLeft < 14 ? terminalTextStyles.warn(expiry) : terminalTextStyles.dim(expiry)}`);
+  } catch (error) {
+    output.log(`       Status: ${terminalTextStyles.error('[ERROR] ' + describeReadError(error))}`);
+  }
+
+  output.log(`       Key: ${terminalTextStyles.dim(keyFile)}`);
+  try {
+    const privateKey = createPrivateKey(fileSystem.readTextFile(keyFile));
+    if (certificate && !certificate.checkPrivateKey(privateKey)) {
+      output.log(`       Status: ${terminalTextStyles.error('[ERROR] Does not belong to the certificate above')}`);
+    } else {
+      output.log(`       Status: ${terminalTextStyles.ok(certificate ? '[OK] Readable, matches the certificate' : '[OK] Readable')}`);
+    }
+  } catch (error) {
+    output.log(`       Status: ${terminalTextStyles.error('[ERROR] ' + describeReadError(error))}`);
+  }
 }
 
 function showHelp(dependencies: CliServiceDependencies): void {
@@ -239,6 +326,15 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
   return {
     async run(argumentsList) {
       const parsedArguments = parseCliArguments(argumentsList);
+      if (parsedArguments.unknownOption) {
+        const asCommand = parsedArguments.unknownOption.replace(/^-+/, '').split('=')[0];
+        dependencies.output.error(`\n❌ Unknown option: ${parsedArguments.unknownOption}`);
+        if (CLI_COMMAND_NAMES.includes(asCommand)) {
+          dependencies.output.log(`   Did you mean "linkcli ${asCommand}"? Commands take no dashes.`);
+        }
+        dependencies.output.log('   Run "linkcli help" for usage information.\n');
+        return 1;
+      }
       if (parsedArguments.options.serverPort) {
         dependencies.environment.SERVER_PORT = parsedArguments.options.serverPort;
       } else if (!dependencies.environment.SERVER_PORT && dependencies.environment.PORT) {

@@ -34,6 +34,7 @@ export function createCliApplication(): CliApplication {
       const stats = fs.statSync(filePath);
       return { size: stats.size, modifiedAt: stats.mtime };
     },
+    readTextFile: (filePath: string) => fs.readFileSync(filePath, 'utf8'),
   };
   const output = {
     log: (message?: string) => console.log(message),

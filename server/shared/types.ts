@@ -1816,6 +1816,8 @@ export type CliOutput = {
 export type CliFileSystem = {
   pathExists(filePath: string): boolean;
   getFileStats(filePath: string): { size: number; modifiedAt: Date };
+  /** Reads a UTF-8 file; throws (e.g. ENOENT, EACCES) like `fs.readFileSync`. Used by status to check HTTPS files. */
+  readTextFile(filePath: string): string;
 };
 
 /**

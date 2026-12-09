@@ -5,7 +5,7 @@ import type { CliEnvironment, CliOutput } from '@/shared/types.js';
 
 import { createCliService } from '../cli.service.js';
 
-function createHarness() {
+function createHarness(files: Record<string, string> = {}) {
   const logMessages: string[] = [];
   const errorMessages: string[] = [];
   const environment: CliEnvironment = {};
@@ -26,8 +26,14 @@ function createHarness() {
     },
     environment,
     fileSystem: {
-      pathExists: () => false,
+      pathExists: (filePath) => filePath in files,
       getFileStats: () => ({ size: 0, modifiedAt: new Date(0) }),
+      readTextFile: (filePath) => {
+        if (!(filePath in files)) {
+          throw Object.assign(new Error(`ENOENT: no such file or directory, open '${filePath}'`), { code: 'ENOENT' });
+        }
+        return files[filePath];
+      },
     },
     output,
     sandboxService: {
@@ -97,4 +103,58 @@ test('returns a failure code for an unknown command without exiting the process'
 
   assert.equal(exitCode, 1);
   assert.match(harness.errorMessages[0], /Unknown command: unknown/);
+});
+
+test('refuses an unknown option instead of starting the server', async () => {
+  const harness = createHarness();
+
+  const exitCode = await harness.service.run(['--status']);
+
+  assert.equal(exitCode, 1);
+  assert.equal(harness.getServerStarts(), 0);
+  assert.match(harness.errorMessages[0], /Unknown option: --status/);
+  assert.ok(harness.logMessages.some((line) => line.includes('linkcli status')));
+});
+
+async function makeCertificate(commonName: string) {
+  const { default: selfsigned } = await import('selfsigned');
+  const now = Date.now();
+  return selfsigned.generate([{ name: 'commonName', value: commonName }], {
+    keyType: 'ec',
+    curve: 'P-256',
+    algorithm: 'sha256',
+    notBeforeDate: new Date(now - 86_400_000),
+    notAfterDate: new Date(now + 90 * 86_400_000),
+    extensions: [{ name: 'subjectAltName', altNames: [{ type: 2, value: commonName }] }],
+  });
+}
+
+test('status checks an operator-supplied certificate and its key', async () => {
+  const site = await makeCertificate('example.test');
+  const harness = createHarness({ '/certs/fullchain.pem': site.cert, '/certs/privkey.pem': site.private });
+  harness.environment.HTTPS_CERT_FILE = '/certs/fullchain.pem';
+  harness.environment.HTTPS_KEY_FILE = '/certs/privkey.pem';
+
+  assert.equal(await harness.service.run(['status']), 0);
+
+  const report = harness.logMessages.join('\n');
+  assert.match(report, /DNS:example\.test/);
+  assert.match(report, /\(8[89] days left\)/);
+  assert.match(report, /matches the certificate/);
+});
+
+test('status flags a key that belongs to another certificate, and a missing file', async () => {
+  const site = await makeCertificate('example.test');
+  const other = await makeCertificate('other.test');
+  const harness = createHarness({ '/certs/fullchain.pem': site.cert, '/certs/privkey.pem': other.private });
+  harness.environment.HTTPS_CERT_FILE = '/certs/fullchain.pem';
+  harness.environment.HTTPS_KEY_FILE = '/certs/privkey.pem';
+  await harness.service.run(['status']);
+  assert.match(harness.logMessages.join('\n'), /Does not belong to the certificate/);
+
+  const missing = createHarness();
+  missing.environment.HTTPS_CERT_FILE = '/certs/fullchain.pem';
+  missing.environment.HTTPS_KEY_FILE = '/certs/privkey.pem';
+  await missing.service.run(['status']);
+  assert.match(missing.logMessages.join('\n'), /file not found/);
 });
