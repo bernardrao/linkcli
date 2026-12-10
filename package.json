@@ -1,6 +1,6 @@
 {
   "name": "linkcli",
-  "version": "26.1210.1514",
+  "version": "26.1210.1542",
   "productName": "LinkCli",
   "desktopName": "ai.cloudcli.desktop.desktop",
   "description": "LinkCli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
