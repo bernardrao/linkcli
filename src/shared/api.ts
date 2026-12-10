@@ -640,6 +640,17 @@ export const api = {
       ),
   },
 
+  remoteRun: {
+    runners: () => get('/api/remote-run/runners'),
+    jobs: (projectId: string, limit = 50) =>
+      get(`/api/remote-run/jobs?projectId=${encodeURIComponent(projectId)}&limit=${limit}`),
+    submit: (projectId: string, command: string, runner?: string) =>
+      post('/api/remote-run/jobs', { projectId, command, ...(runner ? { runner } : {}) }),
+    log: (jobId: string, offset: number) =>
+      get(`/api/remote-run/jobs/${encodeURIComponent(jobId)}/log?offset=${offset}`),
+    cancel: (jobId: string) => post(`/api/remote-run/jobs/${encodeURIComponent(jobId)}/cancel`),
+  },
+
   browserUse: {
     status: () => get('/api/browser-use/status'),
     settings: () => get('/api/browser-use/settings'),

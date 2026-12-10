@@ -121,6 +121,28 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 | `TERMINAL_AUTH` | Shell 页 Terminal 模式的登录方式：`os` 先输入系统密码（以 root 运行时用 `login` 输入用户名和密码，否则 `su` 到服务用户）；`none` 直接进入 shell | `os` |
 | `SHELL_AGENT_MODE` | Shell 页 Claude/Codex/OpenCode 模式运行什么：`shared` 是与网页共用同一个会话的终端客户端（见下）；`native` 改回各家自己的 CLI（`claude --resume` 等，它有自己的一份对话，和网页同时用会分叉） | `shared` |
 | `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS` | 权限确认/提问超过这么多毫秒没回答就拒绝；`0` 一直等 | `0`（一直等） |
+| `LINKCLI_RUNNERS` | 远程执行机（runner），见下 | 不启用 |
+| `LINKCLI_RUNNER_DEFAULT` | Claude 不指定时用哪台 runner | 第一台 |
+| `LINKCLI_RUNNER_SSH_KEY` | 连接 runner 用的私钥 | ssh 默认 |
+
+### 远程执行机（runner）
+
+LinkCli 可以把编译、测试、运行交给另一台机器（runner）去做：Claude 在这里写代码，
+调用 `remote_run` 工具时，LinkCli 先用 rsync 把项目同步过去，再通过 ssh 在那边的登录 shell 里执行命令，
+把输出和退出码交回给 Claude。runner 上只需要 ssh 和 rsync，不用装 LinkCli 或任何 AI CLI。
+
+```sh
+# /etc/default/linkcli
+LINKCLI_RUNNERS=runner1=linkcli@100.64.0.10:/projects/runner
+LINKCLI_RUNNER_SSH_KEY=/root/.ssh/id_linkcli_runner
+```
+
+- 在 runner 上建一个专用用户，把服务用户的公钥放进它的 `authorized_keys`；必须能免密登录（BatchMode）。
+- 每个项目同步到 `<目录>/<文件夹名>-<哈希>`。`.git`、`node_modules`、`.gitignore` 里的路径和文件树里设置的忽略规则不同步；
+  runner 上这些路径里生成的东西（依赖、编译产物）会保留。
+- 命令在 runner 上脱离 ssh 运行：网络断了任务照跑，连上后从断点继续取输出；runner 离线时任务排队，每 30 秒重试；LinkCli 重启后自动接上。
+- 同一项目的任务依次执行。第一次连接时记下 runner 的主机密钥（`~/.linkcli/remote-run/known_hosts`），之后密钥变了会拒绝连接。
+- Claude 的每次调用都要在页面上确认（和其他工具一样）；也可以调 `remote_job` 等待/查看、`remote_cancel` 取消。
 
 ### 终端与网页共用会话
 

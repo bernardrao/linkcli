@@ -51,6 +51,7 @@ import {
 import browserUseRoutes from './modules/browser-use/browser-use.routes.js';
 import { assetsRoutes } from './modules/assets/index.js';
 import { fileTreeRoutes } from './modules/file-tree/index.js';
+import { createRemoteRunRoutes, startRemoteRun } from './modules/remote-run/index.js';
 import { worktreesRoutes } from './modules/worktrees/index.js';
 import browserUseMcpRoutes from './modules/browser-use/browser-use-mcp.routes.js';
 import { browserUseService } from './modules/browser-use/browser-use.service.js';
@@ -218,6 +219,7 @@ app.use('/api/browser-use', authenticateToken, parseAuthenticatedBody, browserUs
 // Unified provider MCP routes (protected)
 app.use('/api/providers', authenticateToken, parseAuthenticatedBody, providerRoutes);
 app.use('/api/scheduled-messages', authenticateToken, parseAuthenticatedBody, scheduledMessagesRoutes);
+app.use('/api/remote-run', authenticateToken, parseAuthenticatedBody, createRemoteRunRoutes());
 
 // Agent API Routes (uses API key authentication)
 app.use('/api/agent', parsePublicBody, agentRoutes);
@@ -400,6 +402,11 @@ async function startServer() {
 
         // Configure Web Push (VAPID keys)
         configureWebPush();
+
+        // Resume Remote Run jobs left queued or running by a previous process.
+        await startRemoteRun().catch((error: unknown) => {
+            console.error('[remote-run] could not start:', error);
+        });
 
         // Check if running in production mode (dist folder exists)
         const distIndexPath = path.join(APP_ROOT, 'dist', 'index.html');

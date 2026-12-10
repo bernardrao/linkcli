@@ -1,6 +1,6 @@
 {
   "name": "linkcli",
-  "version": "26.1210.1003",
+  "version": "26.1210.1259",
   "productName": "LinkCli",
   "desktopName": "ai.cloudcli.desktop.desktop",
   "description": "LinkCli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
@@ -236,7 +236,8 @@
     "selfsigned": "^5.5.0",
     "tailwind-merge": "^3.3.1",
     "web-push": "^3.6.7",
-    "ws": "^8.14.2"
+    "ws": "^8.14.2",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.0",

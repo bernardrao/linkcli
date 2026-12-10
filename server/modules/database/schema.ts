@@ -291,6 +291,34 @@ CREATE TABLE IF NOT EXISTS project_file_tree_ignores (
 );
 `;
 
+/**
+ * Remote Run jobs: commands run on a runner machine over ssh. The output itself
+ * lives in a log file under the app data dir; `log_bytes` is how much of the
+ * runner's log has been copied there, so following resumes after a dropped
+ * link or a server restart.
+ */
+export const REMOTE_RUN_JOBS_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS remote_run_jobs (
+    job_id TEXT PRIMARY KEY,
+    runner TEXT NOT NULL,
+    project_path TEXT NOT NULL,
+    remote_dir TEXT NOT NULL,
+    command TEXT NOT NULL,
+    status TEXT NOT NULL,
+    exit_code INTEGER,
+    error TEXT,
+    note TEXT,
+    log_bytes INTEGER NOT NULL DEFAULT 0,
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    session_id TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_status ON remote_run_jobs(status);
+CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_created ON remote_run_jobs(created_at DESC);
+`;
+
 export const INIT_SCHEMA_SQL = `
 -- Initialize authentication database
 PRAGMA foreign_keys = ON;

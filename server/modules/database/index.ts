@@ -12,6 +12,8 @@ export { providerModelsDb } from '@/modules/database/repositories/provider-model
 export { projectsDb } from '@/modules/database/repositories/projects.db.js';
 // projectFileTreeIgnoresDb: used by the File Tree module to store each project's extra ignore rules.
 export { projectFileTreeIgnoresDb } from '@/modules/database/repositories/project-file-tree-ignores.db.js';
+// remoteRunJobsDb: used by Remote Run to persist jobs so they resume after a restart.
+export { remoteRunJobsDb } from '@/modules/database/repositories/remote-run-jobs.db.js';
 export { pushSubscriptionsDb } from '@/modules/database/repositories/push-subscriptions.js';
 export { scanStateDb } from '@/modules/database/repositories/scan-state.db.js';
 // sessionDraftsDb: used by User for drafts and Scheduled Messages for server-owned queued turns.

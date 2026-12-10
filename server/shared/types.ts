@@ -1914,3 +1914,62 @@ export type CliApplication = {
 export type SandboxCommandService = {
   execute(argumentsList: string[]): Promise<number>;
 };
+
+// ---------------------------
+//----------------- REMOTE RUN MODULE CONTRACTS ------------
+
+/**
+ * One configured runner: a machine LinkCli syncs projects to and runs commands
+ * on over ssh. Parsed from LINKCLI_RUNNERS by the Remote Run config reader and
+ * used by its transport and job service.
+ */
+export type RemoteRunner = {
+  /** Short name Claude and the UI use to pick the runner. */
+  name: string;
+  /** ssh destination, `host` or `user@host`; the host may be an ~/.ssh/config alias. */
+  destination: string;
+  /** Absolute runner directory holding every synced project and the job folders. */
+  root: string;
+};
+
+/**
+ * Where a Remote Run job is. `queued` also covers "waiting for the runner to
+ * come back" (see `note`); `lost` means the runner no longer knows the process
+ * and it left no exit status (for example after the runner rebooted).
+ */
+export type RemoteRunJobStatus = 'queued' | 'syncing' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
+
+/**
+ * A Remote Run job as stored by the Database module's remoteRunJobsDb and
+ * returned by the Remote Run service, routes and Claude tools. Times are ISO
+ * strings.
+ */
+export type RemoteRunJob = {
+  jobId: string;
+  runner: string;
+  projectPath: string;
+  remoteDir: string;
+  command: string;
+  status: RemoteRunJobStatus;
+  exitCode: number | null;
+  error: string | null;
+  /** Transient state worth showing, e.g. "runner unreachable, retrying". */
+  note: string | null;
+  /** Bytes of the runner's log copied into the local log file so far. */
+  logBytes: number;
+  cancelRequested: boolean;
+  sessionId: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+/** The persistence contract the Remote Run service needs; remoteRunJobsDb implements it. */
+export type RemoteRunJobStore = {
+  insert(job: RemoteRunJob): void;
+  update(jobId: string, changes: Partial<Omit<RemoteRunJob, 'jobId'>>): void;
+  get(jobId: string): RemoteRunJob | null;
+  list(options: { limit: number; projectPath?: string }): RemoteRunJob[];
+  /** Jobs not yet finished, oldest first: what a restarted server must pick up again. */
+  listUnfinished(): RemoteRunJob[];
+};

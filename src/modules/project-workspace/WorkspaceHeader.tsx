@@ -18,6 +18,7 @@ type WorkspaceHeaderProps = {
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   shouldShowBrowserTab: boolean;
+  shouldShowRunnerTab?: boolean;
   isMobile: boolean;
   onMenuClick: () => void;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
@@ -35,6 +36,7 @@ export default function WorkspaceHeader({
   selectedSession,
   shouldShowTasksTab,
   shouldShowBrowserTab,
+  shouldShowRunnerTab = false,
   isMobile,
   onMenuClick,
   onRenameSession,
@@ -124,6 +126,7 @@ export default function WorkspaceHeader({
             setActiveTab={setActiveTab}
             shouldShowTasksTab={shouldShowTasksTab}
             shouldShowBrowserTab={shouldShowBrowserTab}
+            shouldShowRunnerTab={shouldShowRunnerTab}
             layout="menu"
             pendingInputCount={pendingInputCount}
           />
@@ -163,6 +166,7 @@ export default function WorkspaceHeader({
                 setActiveTab={setActiveTab}
                 shouldShowTasksTab={shouldShowTasksTab}
                 shouldShowBrowserTab={shouldShowBrowserTab}
+                shouldShowRunnerTab={shouldShowRunnerTab}
                 pendingInputCount={pendingInputCount}
               />
             </div>

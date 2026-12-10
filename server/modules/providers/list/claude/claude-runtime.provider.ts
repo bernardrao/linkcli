@@ -39,6 +39,7 @@ import {
   notifyUserIfEnabled
 } from '@/modules/notifications/index.js';
 import { sessionHistoryCache } from '@/modules/providers/services/session-history-cache.service.js';
+import { createRemoteRunToolsForRun, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/index.js';
 import {
   getReportedClaudeContextWindow,
   rememberClaudeContextWindow
@@ -1431,8 +1432,17 @@ async function queryClaudeSDK(
       effortModels,
     });
 
-    const mcpServers = await loadMcpConfig(options.cwd);
-    if (mcpServers) {
+    const mcpServers: AnyRecord = (await loadMcpConfig(options.cwd)) ?? {};
+    // Remote Run's build tools, when runners are configured. Only for attended
+    // runs: an unattended one (commit messages, agent API) has nobody to approve
+    // a build. A user's own server of the same name wins.
+    if (!options.unattended && !(REMOTE_RUN_MCP_SERVER_NAME in mcpServers)) {
+      const remoteRunServer = createRemoteRunToolsForRun({ projectPath: options.cwd, sessionId: sessionId || null });
+      if (remoteRunServer) {
+        mcpServers[REMOTE_RUN_MCP_SERVER_NAME] = remoteRunServer;
+      }
+    }
+    if (Object.keys(mcpServers).length > 0) {
       sdkOptions.mcpServers = mcpServers;
     }
 

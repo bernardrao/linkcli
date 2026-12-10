@@ -68,7 +68,7 @@ export type ProviderModelActions = {
 //----------------- PROJECTS AND SESSIONS ------------
 
 /** Identifies the workspace pane the user is looking at; plugin panes are namespaced by plugin id. */
-export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'tasks' | 'browser' | `plugin:${string}`;
+export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'tasks' | 'browser' | 'runner' | `plugin:${string}`;
 
 /** A message queued to be sent to a session at a future time. */
 export type ScheduledMessage = {
@@ -2095,3 +2095,30 @@ type TaskStatus =
 
 /** A TaskMaster task's priority; high, medium and low are the known values and the string fallback tolerates anything else TaskMaster emits. */
 type TaskPriority = 'high' | 'medium' | 'low' | string;
+
+/** A Remote Run job as the `/api/remote-run` endpoints return it; shown by the Remote Run panel and its hooks. */
+export type RemoteRunJob = {
+  jobId: string;
+  runner: string;
+  projectPath: string;
+  remoteDir: string;
+  command: string;
+  status: 'queued' | 'syncing' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
+  exitCode: number | null;
+  error: string | null;
+  /** Transient state, e.g. "runner unreachable, retrying". */
+  note: string | null;
+  logBytes: number;
+  cancelRequested: boolean;
+  sessionId: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+/** The configured runners (`/api/remote-run/runners`); `enabled` is false when none are configured. */
+export type RemoteRunRunners = {
+  enabled: boolean;
+  defaultRunner: string | null;
+  runners: { name: string; destination: string; root: string }[];
+};

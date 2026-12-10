@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageSquare, Terminal, Folder, GitBranch, ClipboardCheck, MonitorPlay, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, MessageSquare, Terminal, Folder, GitBranch, ClipboardCheck, MonitorPlay, Server, type LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,8 @@ type WorkspaceTabsProps = {
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
   shouldShowTasksTab: boolean;
   shouldShowBrowserTab: boolean;
+  /** True when runners are configured (LINKCLI_RUNNERS); shows the Runner tab. */
+  shouldShowRunnerTab?: boolean;
   /**
    * `bar` is the scrollable pill strip; `menu` collapses the tabs into one
    * trigger that opens a dropdown, so on a phone they fit on the title row.
@@ -65,6 +67,13 @@ const BROWSER_TAB: BuiltInTab = {
   id: 'browser',
   labelKey: 'tabs.browser',
   icon: MonitorPlay,
+};
+
+const RUNNER_TAB: BuiltInTab = {
+  kind: 'builtin',
+  id: 'runner',
+  labelKey: 'tabs.runner',
+  icon: Server,
 };
 
 const TASKS_TAB: BuiltInTab = {
@@ -231,6 +240,7 @@ export default function WorkspaceTabs({
   setActiveTab,
   shouldShowTasksTab,
   shouldShowBrowserTab,
+  shouldShowRunnerTab = false,
   layout = 'bar',
   pendingInputCount = 0,
 }: WorkspaceTabsProps) {
@@ -239,6 +249,7 @@ export default function WorkspaceTabs({
 
   const builtInTabs: BuiltInTab[] = [
     ...BASE_TABS,
+    ...(shouldShowRunnerTab ? [RUNNER_TAB] : []),
     ...(shouldShowBrowserTab ? [BROWSER_TAB] : []),
     ...(shouldShowTasksTab ? [TASKS_TAB] : []),
   ];

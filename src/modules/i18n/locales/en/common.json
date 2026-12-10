@@ -22,6 +22,7 @@
     "shell": "Shell",
     "files": "Files",
     "git": "Source Control",
+    "runner": "Runner",
     "tasks": "Tasks",
     "browser": "Browser",
     "computer": "Computer",
@@ -470,5 +471,26 @@
     "later": "Later",
     "more": "+{{count}} more",
     "badge": "{{count}} waiting for your input"
+  },
+  "remoteRun": {
+    "runner": "Runner",
+    "defaultRunner": "Default ({{name}})",
+    "command": "Command",
+    "commandPlaceholder": "Command to run on {{name}}, e.g. make test",
+    "run": "Run",
+    "cancel": "Cancel",
+    "onRunner": "on {{name}}",
+    "empty": "No jobs yet. Claude starts one with the remote_run tool, or run a command above.",
+    "noOutput": "(no output)",
+    "waitingForOutput": "Waiting for output…",
+    "status": {
+      "queued": "queued",
+      "syncing": "syncing",
+      "running": "running",
+      "succeeded": "done",
+      "failed": "failed",
+      "cancelled": "cancelled",
+      "lost": "lost"
+    }
   }
 }

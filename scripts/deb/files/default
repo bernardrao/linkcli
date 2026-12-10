@@ -45,3 +45,18 @@
 # Permission prompts and questions wait for an answer by default. To refuse
 # unanswered ones after a while instead, set a limit in milliseconds:
 #CLAUDE_TOOL_APPROVAL_TIMEOUT_MS=600000
+
+# Runners: other machines Claude can build and run this server's projects on.
+# LinkCli copies the project there with rsync over ssh and runs the command in
+# a login shell; nothing needs installing on the runner except ssh and rsync.
+# Use a dedicated user there whose key the service user can log in with
+# (BatchMode, no password prompts). New host keys are trusted on first
+# contact and kept in ~/.linkcli/remote-run/known_hosts; a changed key is
+# refused. Entries: name=[user@]host:/absolute/dir (host may be an
+# ~/.ssh/config alias), separated by commas or spaces. Each project syncs to
+# <dir>/<folder>-<hash>; jobs keep running there if this server loses the link.
+#LINKCLI_RUNNERS=runner1=linkcli@100.64.0.10:/projects/runner
+# Which runner Claude uses when it does not name one (default: the first).
+#LINKCLI_RUNNER_DEFAULT=runner1
+# Private key for the runners (default: whatever ssh would pick).
+#LINKCLI_RUNNER_SSH_KEY=/root/.ssh/id_linkcli_runner

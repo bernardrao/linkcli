@@ -22,6 +22,7 @@
     "shell": "终端",
     "files": "文件",
     "git": "源代码管理",
+    "runner": "执行机",
     "tasks": "任务",
     "browser": "浏览器",
     "computer": "计算机",
@@ -470,5 +471,26 @@
     "later": "稍后",
     "more": "还有 {{count}} 条",
     "badge": "{{count}} 项等待你处理"
+  },
+  "remoteRun": {
+    "runner": "执行机",
+    "defaultRunner": "默认（{{name}}）",
+    "command": "命令",
+    "commandPlaceholder": "在 {{name}} 上执行的命令，如 make test",
+    "run": "执行",
+    "cancel": "取消",
+    "onRunner": "在 {{name}} 上",
+    "empty": "还没有任务。Claude 用 remote_run 工具发起，或在上方输入命令执行。",
+    "noOutput": "（没有输出）",
+    "waitingForOutput": "等待输出…",
+    "status": {
+      "queued": "排队",
+      "syncing": "同步中",
+      "running": "运行中",
+      "succeeded": "完成",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "lost": "丢失"
+    }
   }
 }

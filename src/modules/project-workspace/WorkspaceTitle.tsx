@@ -34,6 +34,10 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
     return t('tabs.browser');
   }
 
+  if (activeTab === 'runner') {
+    return t('tabs.runner');
+  }
+
   return t('misc.projectFallback');
 }
 
