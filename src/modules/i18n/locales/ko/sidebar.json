@@ -78,6 +78,8 @@
   "actions": {
     "refresh": "새로고침",
     "settings": "설정",
+    "logout": "로그아웃",
+    "logoutConfirm": "이 기기에서 LinkCli에서 로그아웃할까요?",
     "collapseAll": "모두 접기",
     "expandAll": "모두 펼치기",
     "cancel": "취소",

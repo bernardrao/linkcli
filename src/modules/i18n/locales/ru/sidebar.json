@@ -72,6 +72,8 @@
   "actions": {
     "refresh": "Обновить",
     "settings": "Настройки",
+    "logout": "Выйти",
+    "logoutConfirm": "Выйти из LinkCli на этом устройстве?",
     "collapseAll": "Свернуть все",
     "expandAll": "Развернуть все",
     "cancel": "Отмена",

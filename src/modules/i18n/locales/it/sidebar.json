@@ -70,6 +70,8 @@
   "actions": {
     "refresh": "Aggiorna",
     "settings": "Impostazioni",
+    "logout": "Esci",
+    "logoutConfirm": "Uscire da LinkCli su questo dispositivo?",
     "collapseAll": "Comprimi tutto",
     "expandAll": "Espandi tutto",
     "cancel": "Annulla",

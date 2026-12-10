@@ -73,6 +73,8 @@
   "actions": {
     "refresh": "Actualizar",
     "settings": "Ajustes",
+    "logout": "Cerrar sesión",
+    "logoutConfirm": "¿Cerrar sesión en LinkCli en este dispositivo?",
     "collapseAll": "Contraer todo",
     "expandAll": "Expandir todo",
     "cancel": "Cancelar",

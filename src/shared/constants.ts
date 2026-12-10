@@ -37,6 +37,16 @@ export const APP_REPO_URL = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAM
 /** The project this one is based on; its licence requires this attribution to stay visible. */
 export const UPSTREAM_NAME = 'CloudCLI UI';
 export const UPSTREAM_URL = 'https://github.com/siteboon/claudecodeui';
+/**
+ * The upstream release this fork was taken from, and the exact upstream commit
+ * (main, 12 commits after that tag). Shown in Settings → About as the starting
+ * point for merging later upstream versions; update both after such a merge.
+ */
+export const UPSTREAM_BASE_VERSION = '1.37.11';
+/** The upstream commit the fork currently tracks; see UPSTREAM_BASE_VERSION. */
+export const UPSTREAM_BASE_COMMIT = '747a8e2f';
+/** The date of UPSTREAM_BASE_COMMIT (YYYY-MM-DD). */
+export const UPSTREAM_BASE_DATE = '2026-12-04';
 
 // ---------------------------
 

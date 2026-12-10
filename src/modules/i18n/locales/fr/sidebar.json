@@ -70,6 +70,8 @@
   "actions": {
     "refresh": "Actualiser",
     "settings": "Paramètres",
+    "logout": "Se déconnecter",
+    "logoutConfirm": "Se déconnecter de LinkCli sur cet appareil ?",
     "collapseAll": "Tout réduire",
     "expandAll": "Tout développer",
     "cancel": "Annuler",

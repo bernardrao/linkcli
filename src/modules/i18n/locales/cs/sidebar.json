@@ -64,6 +64,8 @@
   "actions": {
     "refresh": "Obnovit",
     "settings": "Nastavení",
+    "logout": "Odhlásit se",
+    "logoutConfirm": "Odhlásit se z LinkCli na tomto zařízení?",
     "collapseAll": "Sbalit vše",
     "expandAll": "Rozbalit vše",
     "cancel": "Zrušit",

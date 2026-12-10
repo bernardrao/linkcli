@@ -930,6 +930,7 @@
     "proCta": "CloudCLI Pro 专享",
     "sourceCode": "源代码",
     "releases": "版本发布",
-    "basedOn": "基于"
+    "basedOn": "基于",
+    "upstreamBase": "上游原始版本"
   }
 }

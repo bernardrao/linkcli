@@ -933,6 +933,7 @@
     "proCta": "Available with CloudCLI Pro",
     "sourceCode": "Source code",
     "releases": "Releases",
-    "basedOn": "Based on"
+    "basedOn": "Based on",
+    "upstreamBase": "Upstream base"
   }
 }

@@ -82,6 +82,8 @@
   "actions": {
     "refresh": "Refresh",
     "settings": "Settings",
+    "logout": "Log out",
+    "logoutConfirm": "Log out of LinkCli on this device?",
     "quickSettings": "Quick Settings",
     "collapseAll": "Collapse All",
     "expandAll": "Expand All",

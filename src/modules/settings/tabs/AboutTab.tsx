@@ -8,6 +8,9 @@ import {
   APP_REPO_OWNER,
   APP_REPO_URL,
   CLOUDCLI_WORDMARK_FONT_FAMILY,
+  UPSTREAM_BASE_COMMIT,
+  UPSTREAM_BASE_DATE,
+  UPSTREAM_BASE_VERSION,
   UPSTREAM_NAME,
   UPSTREAM_URL,
 } from '@/shared/constants';
@@ -102,6 +105,18 @@ export default function AboutTab() {
           <a href={UPSTREAM_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
             {UPSTREAM_NAME} ({UPSTREAM_URL})
           </a>
+        </p>
+        <p>
+          {t('about.upstreamBase', 'Upstream base')}: v{UPSTREAM_BASE_VERSION} (main @{' '}
+          <a
+            href={`${UPSTREAM_URL}/commit/${UPSTREAM_BASE_COMMIT}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {UPSTREAM_BASE_COMMIT}
+          </a>
+          , {UPSTREAM_BASE_DATE})
         </p>
         <p>{t('about.licensed')}</p>
       </div>

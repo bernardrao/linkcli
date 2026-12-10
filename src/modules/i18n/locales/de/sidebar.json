@@ -70,6 +70,8 @@
   "actions": {
     "refresh": "Aktualisieren",
     "settings": "Einstellungen",
+    "logout": "Abmelden",
+    "logoutConfirm": "Auf diesem Gerät von LinkCli abmelden?",
     "collapseAll": "Alle einklappen",
     "expandAll": "Alle ausklappen",
     "cancel": "Abbrechen",

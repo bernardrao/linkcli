@@ -71,6 +71,8 @@
   "actions": {
     "refresh": "Yenile",
     "settings": "Ayarlar",
+    "logout": "Çıkış yap",
+    "logoutConfirm": "Bu cihazda LinkCli oturumu kapatılsın mı?",
     "collapseAll": "Tümünü Daralt",
     "expandAll": "Tümünü Genişlet",
     "cancel": "İptal",

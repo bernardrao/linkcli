@@ -81,6 +81,8 @@
   "actions": {
     "refresh": "刷新",
     "settings": "设置",
+    "logout": "退出登录",
+    "logoutConfirm": "确定在这台设备上退出 LinkCli 吗？",
     "quickSettings": "快速设置",
     "collapseAll": "全部折叠",
     "expandAll": "全部展开",

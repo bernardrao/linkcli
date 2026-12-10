@@ -68,6 +68,8 @@
   "actions": {
     "refresh": "Segarkan",
     "settings": "Pengaturan",
+    "logout": "Keluar",
+    "logoutConfirm": "Keluar dari LinkCli di perangkat ini?",
     "collapseAll": "Ciutkan Semua",
     "expandAll": "Perluas Semua",
     "cancel": "Batal",

@@ -71,6 +71,8 @@
   "actions": {
     "refresh": "רענון",
     "settings": "הגדרות",
+    "logout": "התנתקות",
+    "logoutConfirm": "להתנתק מ-LinkCli במכשיר הזה?",
     "collapseAll": "כיווץ הכול",
     "expandAll": "הרחבת הכול",
     "cancel": "ביטול",

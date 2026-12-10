@@ -600,6 +600,7 @@
   "about": {
     "sourceCode": "原始碼",
     "releases": "版本發佈",
-    "basedOn": "基於"
+    "basedOn": "基於",
+    "upstreamBase": "上游原始版本"
   }
 }
