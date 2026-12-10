@@ -8,6 +8,9 @@
 #   /usr/bin/linkcli                      -> /usr/lib/linkcli/linkcli
 #   /lib/systemd/system/linkcli-server.service
 #   /etc/default/linkcli                  settings (port, HTTPS, ...)
+#   /usr/share/linkcli/runner/            runner kit: linkcli-runner-kit (run here) makes
+#                                         a folder with linkcli-runner-setup.sh for a runner
+#   /usr/bin/linkcli-runner-kit           -> /usr/share/linkcli/runner/linkcli-runner-kit.sh
 #
 # The service runs as a real user, because LinkCli works with that user's
 # Claude Code login and projects. `sudo apt install ./linkcli-server_*.deb`
@@ -39,6 +42,10 @@ install -m 0755 "$HERE/files/linkcli-service" "$PKG/usr/lib/linkcli/linkcli-serv
 ln -s /usr/lib/linkcli/linkcli "$PKG/usr/bin/linkcli"
 install -m 0644 "$HERE/files/linkcli-server.service" "$PKG/lib/systemd/system/linkcli-server.service"
 install -m 0644 "$HERE/files/default" "$PKG/etc/default/linkcli"
+install -d "$PKG/usr/share/linkcli/runner"
+install -m 0755 "$ROOT/scripts/runner/linkcli-runner-kit.sh" "$PKG/usr/share/linkcli/runner/linkcli-runner-kit.sh"
+install -m 0644 "$ROOT/scripts/runner/linkcli-runner-setup.sh" "$PKG/usr/share/linkcli/runner/linkcli-runner-setup.sh"
+ln -s /usr/share/linkcli/runner/linkcli-runner-kit.sh "$PKG/usr/bin/linkcli-runner-kit"
 
 INSTALLED_KB="$(du -sk "$PKG" | cut -f1)"
 cat > "$PKG/DEBIAN/control" <<EOF

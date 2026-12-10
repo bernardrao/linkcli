@@ -131,16 +131,40 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 ### 远程执行机（runner）
 
 LinkCli 可以把编译、测试、运行交给另一台机器（runner）去做：Claude 在这里写代码，
-调用 `remote_run` 工具时，LinkCli 先用 rsync 把项目同步过去，再通过 ssh 在那边的登录 shell 里执行命令，
-把输出和退出码交回给 Claude。runner 上只需要 ssh 和 rsync，不用装 LinkCli 或任何 AI CLI。
+调用 `remote_run` 工具时，LinkCli 先用 rsync 把项目同步过去，再通过 ssh 在那边执行命令，
+把输出和退出码交回给 Claude。runner 上不用装 LinkCli 或任何 AI CLI。
+
+**添加一台 runner（三步）：**
 
 ```sh
-# /etc/default/linkcli
-LINKCLI_RUNNERS=runner1=linkcli@100.64.0.10:/projects/runner
-LINKCLI_RUNNER_SSH_KEY=/root/.ssh/id_linkcli_runner
+# 1. 在 LinkCli 服务器上：生成服务器的 runner 密钥（只生成一次），把 runner 写进 /etc/default/linkcli，
+#    并生成一个要拷到 runner 上的目录
+sudo linkcli-runner-kit --name homepc --host 100.64.0.156
+scp -r linkcli-runner-homepc 你@100.64.0.156:
+
+# 2. 在 runner 上（Ubuntu/Debian/Fedora 等 Linux）
+sudo sh linkcli-runner-homepc/install.sh
+
+# 3. 回到服务器
+sudo systemctl restart linkcli-server
 ```
 
-- 在 runner 上建一个专用用户，把服务用户的公钥放进它的 `authorized_keys`；必须能免密登录（BatchMode）。
+runner 上的 `install.sh` 会把它锁好，LinkCli 服务器只能做编译运行，看不到这台机器上的其他东西：
+
+- 建专用用户（默认 `linkcli`，工作目录默认 `/srv/linkcli-runner`，`--root` 可改）：锁定密码、不给 sudo、不加任何组。
+- **沙箱**：该用户的登录 shell 换成一个包装程序，LinkCli 发来的每条命令（包括 rsync）都在 bubblewrap 沙箱里跑：
+  只有工作目录可写；`/usr`、`/etc` 只读；`/home`、`/root`、其他项目目录、`/var`、`/srv`、`/mnt` 等都不存在；
+  `/etc` 里本用户能读到、看着像密码/私钥的文件会被遮住。不允许交互登录；沙箱起不来时命令直接失败，绝不会不带沙箱执行。
+  Ubuntu 23.10+ 限制 user namespace，脚本只给它自己那份 bwrap 开权限（AppArmor），不放宽系统设置。
+- **ssh**：只认 `linkcli-server.pub` 这把钥匙（放在 root 才能改的 `/etc/linkcli-runner/authorized_keys/`，任务改不了），
+  两端都是 Tailscale 地址时还只认服务器的 Tailscale IP；禁止端口转发、代理、agent 转发和 TTY。只影响这个用户，其他用户的 sshd 设置不变。
+- 装完自检：命令能跑、能写工作目录、看不到外面的文件、拒绝交互登录、DNS 正常、断开 ssh 后任务继续跑。
+- 可选（加在 `install.sh` 后面）：`--block-lan 192.168.0.0/16` 不让任务访问局域网（外网照常）；
+  `--hide-processes` 让任务看不到别的用户的进程；`--no-network` 完全断网（`npm install` 等会失败）；
+  `--expose /opt/sdk` 额外只读开放某个目录（如 `/opt` 下的工具链）。
+- `sudo sh linkcli-runner-setup.sh audit` 检查并列出仍可能暴露的东西；`uninstall` 全部撤销（保留工作目录）。
+- 用 key 登录，不要给 runner 用户开 Tailscale SSH 的免密登录：它绕过上面的 sshd 规则（audit 会提示）。
+
 - 每个项目同步到 `<目录>/<文件夹名>-<哈希>`。`.git`、`node_modules`、`.gitignore` 里的路径和文件树里设置的忽略规则不同步；
   runner 上这些路径里生成的东西（依赖、编译产物）会保留。
 - 命令在 runner 上脱离 ssh 运行：网络断了任务照跑，连上后从断点继续取输出；runner 离线时任务排队，每 30 秒重试；LinkCli 重启后自动接上。

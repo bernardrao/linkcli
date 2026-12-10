@@ -55,6 +55,8 @@
 # refused. Entries: name=[user@]host:/absolute/dir (host may be an
 # ~/.ssh/config alias), separated by commas or spaces. Each project syncs to
 # <dir>/<folder>-<hash>; jobs keep running there if this server loses the link.
+# Easiest: `sudo linkcli-runner-kit --name NAME --host ADDRESS` fills these in
+# and makes the folder that sets up a locked-down runner (see the README).
 #LINKCLI_RUNNERS=runner1=linkcli@100.64.0.10:/projects/runner
 # Which runner Claude uses when it does not name one (default: the first).
 #LINKCLI_RUNNER_DEFAULT=runner1
