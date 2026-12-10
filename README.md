@@ -138,8 +138,8 @@ LinkCli 可以把编译、测试、运行交给另一台机器（runner）去做
 
 ```sh
 # 1. 在 LinkCli 服务器上：生成服务器的 runner 密钥（只生成一次），把 runner 写进 /etc/default/linkcli，
-#    并生成一个要拷到 runner 上的目录
-sudo linkcli-runner-kit --name homepc --host 100.64.0.156
+#    并生成一个要拷到 runner 上的目录。--root 是 runner 上开放给服务器读写的目录，默认 /projects
+sudo linkcli-runner-kit --name homepc --host 100.64.0.156 [--root /projects]
 scp -r linkcli-runner-homepc 你@100.64.0.156:
 
 # 2. 在 runner 上（Ubuntu/Debian/Fedora 等 Linux）
@@ -151,9 +151,13 @@ sudo systemctl restart linkcli-server
 
 runner 上的 `install.sh` 会把它锁好，LinkCli 服务器只能做编译运行，看不到这台机器上的其他东西：
 
-- 建专用用户（默认 `linkcli`，工作目录默认 `/srv/linkcli-runner`，`--root` 可改）：锁定密码、不给 sudo、不加任何组。
+- **开放目录**（`--root`，默认 `/projects`）：服务器唯一能读写的目录，项目同步到这里、在这里运行。
+  目录不存在就新建，归 runner 用户；已经存在（里面有你自己的文件）就不改属主，用 ACL 给 runner 用户读写权限
+  （连同默认 ACL，以后新建的文件也能读写；`cp -p`、`tar` 这类保留原权限的操作产生的文件可能只读）。
+  换目录或 `uninstall` 时会把这些 ACL 撤掉。要多开放几个目录，加 `--share /另一个目录`。
+- 建专用用户（默认 `linkcli`）：锁定密码、不给 sudo、不加任何组；沙箱里的 HOME 是 `<开放目录>/.linkcli-home`，npm 等缓存不会散落在开放目录里。
 - **沙箱**：该用户的登录 shell 换成一个包装程序，LinkCli 发来的每条命令（包括 rsync）都在 bubblewrap 沙箱里跑：
-  只有工作目录可写；`/usr`、`/etc` 只读；`/home`、`/root`、其他项目目录、`/var`、`/srv`、`/mnt` 等都不存在；
+  只有开放目录可写；`/usr`、`/etc` 只读；`/home`、`/root`、开放目录以外的项目、`/var`、`/srv`、`/mnt` 等都不存在；
   `/etc` 里本用户能读到、看着像密码/私钥的文件会被遮住。不允许交互登录；沙箱起不来时命令直接失败，绝不会不带沙箱执行。
   Ubuntu 23.10+ 限制 user namespace，脚本只给它自己那份 bwrap 开权限（AppArmor），不放宽系统设置。
 - **ssh**：只认 `linkcli-server.pub` 这把钥匙（放在 root 才能改的 `/etc/linkcli-runner/authorized_keys/`，任务改不了），

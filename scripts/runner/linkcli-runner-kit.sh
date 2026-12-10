@@ -16,7 +16,10 @@
 #   --name NAME        runner name shown in LinkCli (letters, digits, _ -)
 #   --host ADDRESS     how this server reaches the runner (IP or host name)
 #   --user USER        runner account to create there (default linkcli)
-#   --root DIR         work folder there (default /srv/linkcli-runner)
+#   --root DIR         the directory on the runner the server may read and
+#                      write, where projects are synced and run (default
+#                      /projects; an existing one keeps its owners, see the
+#                      setup script)
 #   --from ADDR|any    only accept the key from this address (default: this
 #                      server's Tailscale IPv4 when --host is a Tailscale
 #                      address, otherwise any)
@@ -37,7 +40,7 @@ USER_DROPIN=/etc/systemd/system/linkcli-server.service.d/user.conf
 NAME=""
 HOST=""
 RUNNER_USER=linkcli
-RUNNER_ROOT=/srv/linkcli-runner
+RUNNER_ROOT=/projects
 FROM=""
 OUT=""
 SERVICE_USER=""
@@ -137,8 +140,12 @@ cat > "$OUT/README.txt" <<EOF
 LinkCli runner kit for "$NAME" (from LinkCli server $(hostname)).
 
 On the runner, as root:   sudo sh install.sh
-  - creates user $RUNNER_USER with work folder $RUNNER_ROOT
+  - creates user $RUNNER_USER; the server may read and write $RUNNER_ROOT
+    (created if it does not exist yet; if it does, its files keep their
+    owners and $RUNNER_USER gets read-write on them through ACLs)
   - every command from LinkCli runs in a sandbox that sees only that folder
+  - another folder: sudo sh install.sh --root /some/dir (then fix the
+    entry in /etc/default/linkcli on the server to match)
   - ssh login only with the key in linkcli-server.pub${FROM:+, only from $FROM}
 Check it later:           sudo sh linkcli-runner-setup.sh audit
 Remove it:                sudo sh linkcli-runner-setup.sh uninstall

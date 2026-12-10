@@ -7,7 +7,7 @@
 # `sudo linkcli-runner-kit --name NAME --host ADDRESS`, copy the folder it makes
 # to the runner and run `sudo sh install.sh` there. By hand, as root on the runner:
 #
-#   sudo sh linkcli-runner-setup.sh install --root /srv/linkcli-runner \
+#   sudo sh linkcli-runner-setup.sh install --root /projects \
 #        --key-file linkcli-server.pub --from 100.64.0.5
 #   sudo sh linkcli-runner-setup.sh audit
 #   sudo sh linkcli-runner-setup.sh uninstall
@@ -15,8 +15,14 @@
 # install / audit / uninstall remember --user and --root from the last install.
 #
 # What `install` sets up (it is safe to run again, e.g. to change options):
+#   - The work root (--root, default /projects) is the one directory the
+#     server gets, read-write: it syncs projects into it and runs them there.
+#     A directory that already exists (with your files in it) keeps its
+#     owners; the runner user is granted rwX on it with ACLs (default ACLs too,
+#     so new files stay shared). A new one is created for the runner user.
 #   - A dedicated user (default `linkcli`) whose home is the work root. No
-#     password, no sudo, no groups.
+#     password, no sudo, no groups. Inside the sandbox HOME is
+#     <root>/.linkcli-home, so caches (npm, pip...) do not litter the root.
 #   - Its login shell is a wrapper that runs every command LinkCli sends (the
 #     job scripts and rsync alike) inside a bubblewrap sandbox: the work root is
 #     the only writable place; /usr and /etc are read-only; /home, /root, /srv,
@@ -35,6 +41,10 @@
 #                       can upset desktop components, so it is off by default.
 #   --expose PATH       also make PATH visible, read-only (toolchains under
 #                       /opt, a shared SDK...). Repeatable.
+#   --share PATH        also make PATH visible and writable, the same way as
+#                       an existing work root (ACLs). Repeatable.
+# Re-running install with a different --root / without a --share takes the
+# runner's ACLs off what is no longer shared; uninstall takes all of them off.
 #
 # LinkCli logs in with its key through the normal OpenSSH server. Tailscale SSH
 # (key-less tailnet logins) bypasses sshd's rules above; `audit` warns if it is on.
@@ -57,13 +67,16 @@ NL='
 '
 
 RUNNER_USER=linkcli
-RUNNER_ROOT=/srv/linkcli-runner
+RUNNER_ROOT=/projects
 KEY_LINES=""
 KEY_FROM=""
 NO_NETWORK=0
 BLOCK_LAN=""
 HIDE_PROCESSES=0
 EXPOSE=""
+SHARE=""
+PREV_SHARE=""
+PREV_TRAVERSE=""
 
 say() { printf '%s\n' "$*"; }
 
@@ -100,6 +113,8 @@ load_state() {
   _root=$(sed -n 's/^RUNNER_ROOT=//p' "$STATE_FILE")
   [ -n "$_user" ] && RUNNER_USER=$_user
   [ -n "$_root" ] && RUNNER_ROOT=$_root
+  PREV_SHARE=$(sed -n 's/^SHARED=//p' "$STATE_FILE")
+  PREV_TRAVERSE=$(sed -n 's/^TRAVERSED=//p' "$STATE_FILE")
   return 0
 }
 
@@ -120,6 +135,7 @@ parse_options() {
       --block-lan) append BLOCK_LAN "${2:?--block-lan needs a CIDR}"; shift 2 ;;
       --hide-processes) HIDE_PROCESSES=1; shift ;;
       --expose) append EXPOSE "${2:?--expose needs a path}"; shift 2 ;;
+      --share) append SHARE "$(printf '%s' "${2:?--share needs a directory}" | sed 's:/*$::')"; shift 2 ;;
       -h|--help) usage 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -128,10 +144,16 @@ parse_options() {
   case "$RUNNER_ROOT" in /*) ;; *) die "--root must be an absolute path" ;; esac
   case "$RUNNER_ROOT" in *[!A-Za-z0-9_./-]*) die "--root may only use letters, digits and _ . / -" ;; esac
   RUNNER_ROOT=$(printf '%s' "$RUNNER_ROOT" | sed 's:/*$::')
-  case "$RUNNER_ROOT" in ''|/usr|/usr/*|/etc|/etc/*|/proc|/proc/*|/dev|/dev/*|/home|/root|/var|/tmp) die "--root cannot be $RUNNER_ROOT" ;; esac
+  case "$RUNNER_ROOT" in ''|/usr|/usr/*|/etc|/etc/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/boot|/boot/*|/run|/run/*|/root|/root/*|/home|/var|/tmp|/bin|/sbin|/lib|/lib64|/lib32) die "--root cannot be ${RUNNER_ROOT:-/}" ;; esac
   for path in $EXPOSE; do
     case "$path" in /*) ;; *) die "--expose needs absolute paths: $path" ;; esac
     case "$path" in *[!A-Za-z0-9_./-]*) die "--expose path may only use letters, digits and _ . / -: $path" ;; esac
+  done
+  for path in $SHARE; do
+    case "$path" in /*) ;; *) die "--share needs absolute paths: $path" ;; esac
+    case "$path" in *[!A-Za-z0-9_./-]*|*/../*|*/..) die "--share path may only use letters, digits and _ . / -: $path" ;; esac
+    case "$path" in ''|/usr|/usr/*|/etc|/etc/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/boot|/boot/*|/run|/run/*|/root|/root/*|/home|/var|/tmp|/bin|/sbin|/lib|/lib64|/lib32) die "--share cannot be ${path:-/}" ;; esac
+    [ -d "$path" ] || die "--share: no such directory: $path"
   done
   for cidr in $BLOCK_LAN; do
     case "$cidr" in *[!0-9a-fA-F.:/]*|'') die "bad --block-lan network: $cidr" ;; esac
@@ -146,6 +168,7 @@ install_packages() {
   command -v rsync >/dev/null 2>&1 || missing="$missing rsync"
   command -v bwrap >/dev/null 2>&1 || missing="$missing bubblewrap"
   if [ -n "$BLOCK_LAN" ] && ! command -v nft >/dev/null 2>&1; then missing="$missing nftables"; fi
+  if [ -n "$SHARE$PREV_SHARE" ] && ! command -v setfacl >/dev/null 2>&1; then missing="$missing acl"; fi
   [ -n "$missing" ] || return 0
   say "Installing:$missing"
   if command -v apt-get >/dev/null 2>&1; then
@@ -161,22 +184,80 @@ install_packages() {
 
 # ------------------------------------------------------------------- user
 
+# An existing work root that is not the runner user's own (e.g. /projects with
+# your projects in it) is shared through ACLs like --share, never chowned.
+prepare_root() {
+  ROOT_IS_SHARED=0
+  if [ -d "$RUNNER_ROOT" ] && [ "$(stat -c %U "$RUNNER_ROOT")" != "$RUNNER_USER" ]; then
+    ROOT_IS_SHARED=1
+    in_list "$RUNNER_ROOT" "$SHARE" || SHARE="$RUNNER_ROOT${SHARE:+$NL$SHARE}"
+  elif [ -e "$RUNNER_ROOT" ] && [ ! -d "$RUNNER_ROOT" ]; then
+    die "--root $RUNNER_ROOT exists and is not a directory"
+  fi
+}
+
 setup_user() {
   if ! id "$RUNNER_USER" >/dev/null 2>&1; then
-    useradd --system --create-home --home-dir "$RUNNER_ROOT" --shell /bin/sh \
+    useradd --system --no-create-home --home-dir "$RUNNER_ROOT" --shell /bin/sh \
       --comment "LinkCli runner" "$RUNNER_USER" 2>/dev/null \
-      || useradd -r -m -d "$RUNNER_ROOT" -s /bin/sh -c "LinkCli runner" "$RUNNER_USER"
+      || useradd -r -M -d "$RUNNER_ROOT" -s /bin/sh -c "LinkCli runner" "$RUNNER_USER"
     say "Created user $RUNNER_USER (home $RUNNER_ROOT)"
   fi
   home=$(getent passwd "$RUNNER_USER" | cut -d: -f6)
-  [ "$home" = "$RUNNER_ROOT" ] || usermod -d "$RUNNER_ROOT" "$RUNNER_USER"
-  install -d -m 0750 -o "$RUNNER_USER" -g "$(id -gn "$RUNNER_USER")" "$RUNNER_ROOT"
+  if [ "$home" != "$RUNNER_ROOT" ] && ! usermod -d "$RUNNER_ROOT" "$RUNNER_USER" 2>/dev/null; then
+    # usermod refuses while the user has processes; often that is only the
+    # systemd --user manager a recent session left behind.
+    systemctl stop "user@$(id -u "$RUNNER_USER").service" 2>/dev/null || true
+    usermod -d "$RUNNER_ROOT" "$RUNNER_USER" \
+      || die "$RUNNER_USER still has jobs running (ps -u $RUNNER_USER); stop them, then re-run"
+  fi
+  group=$(id -gn "$RUNNER_USER")
+  [ "$ROOT_IS_SHARED" = 1 ] || install -d -m 0750 -o "$RUNNER_USER" -g "$group" "$RUNNER_ROOT"
+  install -d -m 0700 -o "$RUNNER_USER" -g "$group" "$RUNNER_ROOT/.linkcli-home"
   # No password login, no sudo, no supplementary groups.
   passwd -l "$RUNNER_USER" >/dev/null 2>&1 || true
   usermod -G "" "$RUNNER_USER" >/dev/null 2>&1 || true
   if [ -d /etc/sudoers.d ] && grep -rlsE "^[^#]*\b$RUNNER_USER\b" /etc/sudoers /etc/sudoers.d >/dev/null 2>&1; then
     warn "$RUNNER_USER is mentioned in sudoers; remove that, a runner must not have sudo"
   fi
+}
+
+# ------------------------------------------------------------------ shares
+
+in_list() { printf '%s\n' "$2" | tr ' ' '\n' | grep -qxF -- "$1"; }
+
+# Takes the runner user's ACL entries off a shared tree (files the runner user
+# owns keep their owner rights, of course).
+revoke_share() {
+  [ -d "$1" ] || return 0
+  # Default entries exist only on directories, so they go in a second pass.
+  setfacl -R -P -x "u:$RUNNER_USER" "$1" 2>/dev/null || true
+  find "$1" -xdev -type d -exec setfacl -x "d:u:$RUNNER_USER" {} + 2>/dev/null || true
+  say "Stopped sharing $1 with $RUNNER_USER."
+}
+
+setup_shares() {
+  TRAVERSE=""
+  for path in $PREV_SHARE; do
+    in_list "$path" "$SHARE" || revoke_share "$path"
+  done
+  for dir in $PREV_TRAVERSE; do
+    setfacl -x "u:$RUNNER_USER" "$dir" 2>/dev/null || true
+  done
+  for path in $SHARE; do
+    say "Sharing $path with $RUNNER_USER (read-write; setting ACLs, may take a while)..."
+    setfacl -R -P -m "u:$RUNNER_USER:rwX,d:u:$RUNNER_USER:rwX" "$path"
+    # The sandbox can only mount what the user can reach: let it pass through
+    # parent directories it could not otherwise enter (search right only).
+    dir=$(dirname "$path")
+    while [ "$dir" != / ]; do
+      if ! su -s /bin/sh -c "test -x '$dir'" "$RUNNER_USER" 2>/dev/null; then
+        setfacl -m "u:$RUNNER_USER:x" "$dir"
+        in_list "$dir" "$TRAVERSE" || TRAVERSE="${TRAVERSE:+$TRAVERSE }$dir"
+      fi
+      dir=$(dirname "$dir")
+    done
+  done
 }
 
 # ---------------------------------------------------------------- sandbox
@@ -215,6 +296,9 @@ EOF
 }
 
 write_wrapper() {
+  # Shares first: the work root may sit inside one and must stay mounted on top.
+  shares=""
+  for path in $SHARE; do shares="$shares --bind $path $path"; done
   binds=""
   for path in $EXPOSE; do binds="$binds --ro-bind-try $path $path"; done
   # Secret-looking files in /etc are replaced by an empty file in the sandbox.
@@ -251,10 +335,10 @@ exec $BWRAP_COPY \\
   --ro-bind /proc /proc \\
   --dev /dev \\
   --tmpfs /tmp --tmpfs /var/tmp --tmpfs /run/user \\
-  --bind $RUNNER_ROOT $RUNNER_ROOT$binds \\
+  $(printf '%s' "$shares" | sed 's/^ //')${shares:+ }--bind $RUNNER_ROOT $RUNNER_ROOT$binds \\
   --chdir $RUNNER_ROOT \\
   --unshare-ipc --unshare-uts --unshare-cgroup-try $network \\
-  --setenv HOME $RUNNER_ROOT --setenv SHELL /bin/bash --setenv USER $RUNNER_USER --setenv LOGNAME $RUNNER_USER \\
+  --setenv HOME $RUNNER_ROOT/.linkcli-home --setenv SHELL /bin/bash --setenv USER $RUNNER_USER --setenv LOGNAME $RUNNER_USER \\
   --setenv TMPDIR /tmp \\
   /bin/bash -c "\$2"
 EOF
@@ -406,6 +490,9 @@ self_test() {
   check "the work root is writable" 'run_as_runner "touch .selftest && rm .selftest" >/dev/null 2>&1'
   check "files outside the sandbox are invisible" '! run_as_runner "cat $CANARY_DIR/visible-outside" >/dev/null 2>&1'
   check "/home and /root are invisible" '[ "$(run_as_runner "ls /home /root 2>/dev/null | wc -l")" = 0 ]'
+  for path in $SHARE; do
+    check "$path is shared read-write" 'run_as_runner "test -w $path && ls $path >/dev/null"'
+  done
   check "interactive login is refused" '! su -s "$WRAPPER" "$RUNNER_USER" </dev/null >/dev/null 2>&1'
   if [ "$NO_NETWORK" = 1 ]; then
     check "no network" '! run_as_runner "getent hosts example.com" >/dev/null 2>&1'
@@ -425,6 +512,7 @@ cmd_install() {
   need_root
   load_state
   parse_options "$@"
+  prepare_root
   install_packages
   setup_user
   setup_bwrap
@@ -432,13 +520,17 @@ cmd_install() {
   setup_sshd
   setup_firewall
   setup_hide_processes
-  printf 'RUNNER_USER=%s\nRUNNER_ROOT=%s\n' "$RUNNER_USER" "$RUNNER_ROOT" > "$STATE_FILE"
+  setup_shares
+  printf 'RUNNER_USER=%s\nRUNNER_ROOT=%s\nSHARED=%s\nTRAVERSED=%s\n' "$RUNNER_USER" "$RUNNER_ROOT" \
+    "$(printf '%s' "$SHARE" | tr '\n' ' ')" "$TRAVERSE" > "$STATE_FILE"
   self_test
   host=$(hostname)
   keycount=$(grep -c . "$CONF_DIR/authorized_keys/$RUNNER_USER" 2>/dev/null) || keycount=0
   cat <<EOF
 
-Runner ready: user $RUNNER_USER, work root $RUNNER_ROOT.
+Runner ready: user $RUNNER_USER, work root $RUNNER_ROOT (the server reads and writes only here$(
+  [ -n "$(printf '%s' "$SHARE" | grep -vxF "$RUNNER_ROOT")" ] && printf ' and in %s' "$(printf '%s' "$SHARE" | grep -vxF "$RUNNER_ROOT" | tr '\n' ' ' | sed 's/ $//')"
+)).
   Keys allowed: $keycount (in $CONF_DIR/authorized_keys/$RUNNER_USER; add more with --key / --key-file).
 
 Next, on the LinkCli server: sudo systemctl restart linkcli-server
@@ -461,6 +553,9 @@ cmd_audit() {
     say "  WARN  Tailscale SSH is on: tailnet peers allowed by your SSH policy reach $RUNNER_USER without a key"
     say "        and may forward ports; the sandbox still applies to their commands"
   fi
+  for path in $PREV_SHARE; do
+    say "  info  $path is shared read-write with jobs (--share)"
+  done
   passwd -S "$RUNNER_USER" 2>/dev/null | grep -q ' L ' && say "  ok    password login locked" || say "  WARN  password not locked"
   [ -z "$(id -Gn "$RUNNER_USER" | tr ' ' '\n' | grep -vx "$(id -gn "$RUNNER_USER")")" ] && say "  ok    no extra groups" || say "  WARN  extra groups: $(id -Gn "$RUNNER_USER")"
   if grep -q hidepid /proc/mounts; then say "  ok    other users' processes are hidden"; else
@@ -486,6 +581,7 @@ cmd_audit() {
     for entry in "$top"/*; do
       [ -e "$entry" ] || continue
       case "$entry" in "$root"|"$root"/*) continue ;; esac
+      for path in $PREV_SHARE; do case "$entry" in "$path"|"$path"/*) continue 2 ;; esac; done
       if su -s /bin/sh -c "test -r '$entry'" "$RUNNER_USER" 2>/dev/null; then
         say "  $entry"; found=1
       fi
@@ -513,6 +609,9 @@ cmd_uninstall() {
     rm -f "$APPARMOR_PROFILE"
   fi
   BLOCK_LAN=""; setup_firewall
+  if [ -n "$PREV_SHARE$PREV_TRAVERSE" ] && command -v setfacl >/dev/null 2>&1; then
+    SHARE=""; setup_shares
+  fi
   if grep -qF "$FSTAB_MARK" /etc/fstab; then
     sed -i "/$FSTAB_MARK/{N;d;}" /etc/fstab
     mount -o remount,nosuid,nodev,noexec,hidepid=0,gid=0 /proc 2>/dev/null \
