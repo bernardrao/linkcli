@@ -36,6 +36,8 @@ type PtySessionEntry = {
   pty: IPty;
   ws: WebSocket | null;
   buffer: string[];
+  // Total length of `buffer`, kept so trimming does not re-sum it per chunk.
+  bufferedChars: number;
   timeoutId: NodeJS.Timeout | null;
   // When the pty last showed signs of life (ms since the epoch): its latest
   // output, or the moment its client detached if that came later. A detached
@@ -50,6 +52,43 @@ type PtySessionEntry = {
 };
 
 const ptySessionsMap = new Map<string, PtySessionEntry>();
+
+/**
+ * Output kept per pty for replay to a reattaching client. Bounded by size, not
+ * chunk count: a chunk can be a few bytes or tens of KB, so 5000 chunks of a
+ * busy program (a Claude CLI left running in the Shell tab) could hold
+ * hundreds of MB for as long as the pty lives. 1M characters is far more than
+ * a terminal's scrollback shows.
+ */
+const MAX_PTY_BUFFER_CHARS = 1024 * 1024;
+
+/** Appends output to a pty's replay buffer, dropping the oldest chunks past the cap (the newest is always kept). */
+function bufferPtyOutput(session: PtySessionEntry, chunk: string): void {
+  session.buffer.push(chunk);
+  session.bufferedChars += chunk.length;
+  let dropCount = 0;
+  while (session.buffer.length - dropCount > 1 && session.bufferedChars > MAX_PTY_BUFFER_CHARS) {
+    session.bufferedChars -= session.buffer[dropCount].length;
+    dropCount += 1;
+  }
+  if (dropCount > 0) {
+    session.buffer.splice(0, dropCount);
+  }
+}
+
+/**
+ * Used by the system module's memory diagnostics: how many ptys are alive
+ * (attached or detached) and how much replay output they hold.
+ */
+export function getShellBufferStats(): { ptySessions: number; detachedPtySessions: number; bufferedChars: number } {
+  let detachedPtySessions = 0;
+  let bufferedChars = 0;
+  for (const session of ptySessionsMap.values()) {
+    if (!session.ws || session.ws.readyState !== WebSocket.OPEN) detachedPtySessions += 1;
+    bufferedChars += session.bufferedChars;
+  }
+  return { ptySessions: ptySessionsMap.size, detachedPtySessions, bufferedChars };
+}
 
 /**
  * How the Shell tab's Terminal mode signs in, from TERMINAL_AUTH:
@@ -824,6 +863,7 @@ export function handleShellConnection(
           pty: shellProcess,
           ws,
           buffer: [],
+          bufferedChars: 0,
           timeoutId: null,
           lastActivityAt: Date.now(),
           projectPath,
@@ -845,12 +885,7 @@ export function handleShellConnection(
           // is not ended; see scheduleDetachedPtyCleanup.
           session.lastActivityAt = Date.now();
 
-          if (session.buffer.length < 5000) {
-            session.buffer.push(chunk);
-          } else {
-            session.buffer.shift();
-            session.buffer.push(chunk);
-          }
+          bufferPtyOutput(session, chunk);
 
           if (session.ws && session.ws.readyState === WebSocket.OPEN) {
             let outputData = chunk;

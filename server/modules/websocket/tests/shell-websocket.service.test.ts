@@ -9,7 +9,7 @@ import test, { type TestContext } from 'node:test';
 
 import { WebSocket } from 'ws';
 
-import { handleShellConnection } from '@/modules/websocket/services/shell-websocket.service.js';
+import { getShellBufferStats, handleShellConnection } from '@/modules/websocket/services/shell-websocket.service.js';
 
 function createFakeSocket() {
   const socket = new EventEmitter() as EventEmitter & {
@@ -923,6 +923,25 @@ test('reattaching cancels the cleanup and replays what the pty printed meanwhile
   assert.equal(shell.pty.killed, false);
   shell.tick(1);
   assert.equal(shell.pty.killed, true);
+});
+
+test('replayed pty output is capped by size, keeping the newest output', (t) => {
+  const shell = startShellWithMockedClock(t);
+  const before = getShellBufferStats().bufferedChars;
+
+  // Three 400K chunks overflow the 1M cap; the oldest must go.
+  shell.pty.emitData(`first:${'a'.repeat(400 * 1024)}`);
+  shell.pty.emitData(`second:${'b'.repeat(400 * 1024)}`);
+  shell.pty.emitData(`third:${'c'.repeat(400 * 1024)}`);
+  shell.pty.emitData('latest-line');
+  const held = getShellBufferStats().bufferedChars - before;
+  assert.ok(held <= 1024 * 1024, `held ${held} chars`);
+
+  shell.socket.emit('close');
+  const returningSocket = shell.attach();
+  const replayed = returningSocket.frames.join('');
+  assert.ok(!replayed.includes('first:'), 'oldest chunk dropped');
+  assert.ok(replayed.includes('third:') && replayed.includes('latest-line'), 'newest output kept');
 });
 
 test('agent mode opens the server\'s own session through the terminal chat client', async () => {

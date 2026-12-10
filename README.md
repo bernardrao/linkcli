@@ -124,6 +124,7 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 | `LINKCLI_RUNNERS` | 远程执行机（runner），见下 | 不启用 |
 | `LINKCLI_RUNNER_DEFAULT` | Claude 不指定时用哪台 runner | 第一台 |
 | `LINKCLI_RUNNER_SSH_KEY` | 连接 runner 用的私钥 | ssh 默认 |
+| `LINKCLI_MAX_HEAP_MB` | 服务的 JS 堆上限（MB），让 V8 更早回收内存。只对 systemd 服务（deb 安装）生效，不影响它启动的 Claude 等程序。设得太小，服务内存真不够时会退出并被 systemd 重启，正在跑的对话会中断；先看 `GET /api/system/memory` 里的 `heapUsedMb` 再定，一般设为它的 2–3 倍 | 不限制 |
 
 ### 远程执行机（runner）
 

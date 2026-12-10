@@ -23,6 +23,24 @@ if [ -d "$NVM_DIR/versions/node" ]; then
   [ -n "$node_bin" ] && PATH="$node_bin:$PATH"
 fi
 
+# Optional cap on the server's JS heap, in MB (LINKCLI_MAX_HEAP_MB in
+# /etc/default/linkcli). V8 then collects garbage before the heap grows past it;
+# if the server really needs more, it stops and systemd restarts it. The server
+# restores NODE_OPTIONS from LINKCLI_CHILD_NODE_OPTIONS at startup, so the
+# programs it starts (Claude CLI, plugins) are not capped too.
+if [ -n "${LINKCLI_MAX_HEAP_MB:-}" ]; then
+  case "$LINKCLI_MAX_HEAP_MB" in
+    *[!0-9]* | 0*)
+      echo "linkcli-service: ignoring LINKCLI_MAX_HEAP_MB=$LINKCLI_MAX_HEAP_MB (expected a whole number of MB)" >&2
+      ;;
+    *)
+      LINKCLI_CHILD_NODE_OPTIONS="${NODE_OPTIONS:-}"
+      NODE_OPTIONS="--max-old-space-size=$LINKCLI_MAX_HEAP_MB${NODE_OPTIONS:+ $NODE_OPTIONS}"
+      export LINKCLI_CHILD_NODE_OPTIONS NODE_OPTIONS
+      ;;
+  esac
+fi
+
 export PATH
 cd "$HOME"
 exec /usr/lib/linkcli/linkcli start

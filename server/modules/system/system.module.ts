@@ -3,6 +3,7 @@ import os from 'node:os';
 import spawn from 'cross-spawn';
 import type { Router } from 'express';
 
+import { readMemoryReport } from './system-memory.service.js';
 import { createSystemRouter } from './system.routes.js';
 import { createSystemUpdateService } from './system.service.js';
 
@@ -45,8 +46,9 @@ function runShellCommand(
 }
 
 /**
- * Builds the authenticated system router for the server entrypoint using the
- * installation details it already resolves for health and startup metadata.
+ * Builds the authenticated system router (update, memory diagnostics) for the
+ * server entrypoint using the installation details it already resolves for
+ * health and startup metadata.
  */
 export function createSystemModule(options: SystemModuleOptions): Router {
   const systemUpdateService = createSystemUpdateService({
@@ -58,5 +60,5 @@ export function createSystemModule(options: SystemModuleOptions): Router {
     logError: (message, detail) => console.error(message, detail ?? ''),
   });
 
-  return createSystemRouter(systemUpdateService);
+  return createSystemRouter(systemUpdateService, readMemoryReport);
 }

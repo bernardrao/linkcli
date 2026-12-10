@@ -21,6 +21,28 @@ const { createRequire } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const sea = require('node:sea');
 
+/**
+ * linkcli-service caps this process's JS heap (LINKCLI_MAX_HEAP_MB) by putting
+ * --max-old-space-size in NODE_OPTIONS, and saves what NODE_OPTIONS was before
+ * in LINKCLI_CHILD_NODE_OPTIONS. V8 has read the flag by now, so put the old
+ * value back before anything is spawned: the Claude CLI, plugins, MCP servers
+ * and helper scripts (which run through this same executable) must not inherit
+ * the server's cap.
+ */
+function restoreChildNodeOptions() {
+  if (!Object.prototype.hasOwnProperty.call(process.env, 'LINKCLI_CHILD_NODE_OPTIONS')) {
+    return;
+  }
+  const original = process.env.LINKCLI_CHILD_NODE_OPTIONS;
+  if (original) {
+    process.env.NODE_OPTIONS = original;
+  } else {
+    delete process.env.NODE_OPTIONS;
+  }
+  delete process.env.LINKCLI_CHILD_NODE_OPTIONS;
+}
+restoreChildNodeOptions();
+
 const BUILD_HASH = '__BUILD_HASH__';
 const APP_ENTRY = 'dist-server/server/modules/cli/cli.js';
 const IMPORT_SHIM = 'sea-import-shim.cjs';

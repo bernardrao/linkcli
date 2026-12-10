@@ -23,6 +23,8 @@ type ChatRunStatus = 'running' | 'completed';
  * - `lastSeq` / `events`: the per-run event log. Every live event gets a
  *   monotonically increasing `seq` and is buffered so a reconnecting client
  *   can replay exactly the events it missed via `chat.subscribe`.
+ * - `eventSizes` / `bufferedBytes`: the serialized size of each buffered event
+ *   and their sum, so the buffer can be bounded by memory, not only by count.
  */
 type ChatRun = {
   appSessionId: string;
@@ -31,6 +33,8 @@ type ChatRun = {
   status: ChatRunStatus;
   lastSeq: number;
   events: NormalizedMessage[];
+  eventSizes: number[];
+  bufferedBytes: number;
   writer: ChatSessionWriter;
   startedAt: number;
   completedAt: number | null;
@@ -50,6 +54,47 @@ const COMPLETED_RUN_RETENTION_MS = 5 * 60 * 1000;
  * REST history refresh, which is always the authoritative source.
  */
 const MAX_BUFFERED_EVENTS_PER_RUN = 5000;
+
+/**
+ * Upper bound on the serialized size of one run's buffered events. A count cap
+ * alone let a tool-heavy run hold hundreds of MB (a single event can carry a
+ * whole file read), and a finished run keeps its buffer for the retention
+ * window. Same trimming rule as the count cap: oldest first, REST covers the rest.
+ */
+const MAX_BUFFERED_EVENT_BYTES_PER_RUN = 8 * 1024 * 1024;
+
+/** Serialized size of an event, the unit the byte cap counts in. */
+function measureEventSize(event: NormalizedMessage): number {
+  try {
+    return JSON.stringify(event)?.length ?? 0;
+  } catch {
+    // Not serializable means it cannot be sent either; count it as empty.
+    return 0;
+  }
+}
+
+/**
+ * Drops the oldest buffered events until the run is within both caps. The
+ * newest event is always kept, even when it alone exceeds the byte cap, so a
+ * replay still ends at the latest state.
+ */
+function trimEventBuffer(run: ChatRun): void {
+  let dropCount = 0;
+  let droppedBytes = 0;
+  while (
+    run.events.length - dropCount > 1
+    && (run.events.length - dropCount > MAX_BUFFERED_EVENTS_PER_RUN
+      || run.bufferedBytes - droppedBytes > MAX_BUFFERED_EVENT_BYTES_PER_RUN)
+  ) {
+    droppedBytes += run.eventSizes[dropCount] ?? 0;
+    dropCount += 1;
+  }
+  if (dropCount > 0) {
+    run.events.splice(0, dropCount);
+    run.eventSizes.splice(0, dropCount);
+    run.bufferedBytes -= droppedBytes;
+  }
+}
 
 /**
  * Active and recently-completed runs keyed by app session id.
@@ -157,10 +202,11 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
   // Every page, not only this run's subscribers, learns what is waiting for the user.
   trackPendingInput(outbound);
 
+  const size = measureEventSize(outbound);
   run.events.push(outbound);
-  if (run.events.length > MAX_BUFFERED_EVENTS_PER_RUN) {
-    run.events.splice(0, run.events.length - MAX_BUFFERED_EVENTS_PER_RUN);
-  }
+  run.eventSizes.push(size);
+  run.bufferedBytes += size;
+  trimEventBuffer(run);
 
   return outbound;
 }
@@ -278,6 +324,8 @@ export const chatRunRegistry = {
       status: 'running',
       lastSeq: 0,
       events: [],
+      eventSizes: [],
+      bufferedBytes: 0,
       writer: null as unknown as ChatSessionWriter,
       startedAt: Date.now(),
       completedAt: null,
@@ -337,6 +385,25 @@ export const chatRunRegistry = {
   listWatchers(appSessionId: string, exclude: RealtimeClientConnection | null = null): RealtimeClientConnection[] {
     return [...(sessionWatchers.get(appSessionId) ?? [])]
       .filter((watcher) => watcher !== exclude && watcher.readyState === OPEN_READY_STATE);
+  },
+
+  /**
+   * What the replay buffers hold right now, for the memory diagnostics route:
+   * runs still registered (running or within retention) and their buffered
+   * events and serialized bytes.
+   */
+  getBufferStats(): { runs: number; runningRuns: number; bufferedEvents: number; bufferedBytes: number; largestRunBytes: number } {
+    let runningRuns = 0;
+    let bufferedEvents = 0;
+    let bufferedBytes = 0;
+    let largestRunBytes = 0;
+    for (const run of runs.values()) {
+      if (run.status === 'running') runningRuns += 1;
+      bufferedEvents += run.events.length;
+      bufferedBytes += run.bufferedBytes;
+      largestRunBytes = Math.max(largestRunBytes, run.bufferedBytes);
+    }
+    return { runs: runs.size, runningRuns, bufferedEvents, bufferedBytes, largestRunBytes };
   },
 
   getRun(appSessionId: string): ChatRun | undefined {

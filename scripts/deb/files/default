@@ -60,3 +60,9 @@
 #LINKCLI_RUNNER_DEFAULT=runner1
 # Private key for the runners (default: whatever ssh would pick).
 #LINKCLI_RUNNER_SSH_KEY=/root/.ssh/id_linkcli_runner
+
+# Cap on the server's JS heap, in MB, so V8 collects garbage sooner. Only the
+# server is capped, not the Claude CLI or other programs it starts. Too low and
+# the server stops when it really needs more (systemd restarts it, interrupting
+# running chats): check heapUsedMb at /api/system/memory first, then use 2-3x.
+#LINKCLI_MAX_HEAP_MB=384

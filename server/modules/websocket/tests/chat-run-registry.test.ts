@@ -311,3 +311,41 @@ test('startRun rejects a second concurrent run for the same session', async () =
     assert.ok(third);
   });
 });
+
+test('the replay buffer is bounded by size: oldest events go first, the newest always stays', async () => {
+  await withIsolatedDatabase(() => {
+    sessionsDb.createAppSession('app-run-bytes', 'claude', '/workspace/demo');
+    const run = chatRunRegistry.startRun({
+      appSessionId: 'app-run-bytes',
+      provider: 'claude',
+      providerSessionId: null,
+      connection: null,
+      userId: 'user-1',
+    });
+    assert.ok(run);
+
+    // 12 events of ~1MB each overflow the 8MB cap.
+    const megabyte = 'x'.repeat(1024 * 1024);
+    for (let index = 0; index < 12; index += 1) {
+      run.writer.send({ kind: 'text', provider: 'claude', sessionId: 'p', content: megabyte });
+    }
+    const replay = chatRunRegistry.replayEvents('app-run-bytes', 0);
+    assert.ok(replay.length < 12 && replay.length >= 6, `kept ${replay.length} events`);
+    // What is kept is the newest, contiguous tail.
+    assert.equal(replay.at(-1)?.seq, 12);
+    assert.deepEqual(replay.map((event) => event.seq), Array.from({ length: replay.length }, (_, i) => 13 - replay.length + i));
+    const stats = chatRunRegistry.getBufferStats();
+    assert.ok(stats.bufferedBytes <= 8 * 1024 * 1024, `buffered ${stats.bufferedBytes}`);
+    assert.equal(stats.bufferedEvents, replay.length);
+
+    // A single event larger than the cap replaces everything but is itself kept.
+    run.writer.send({ kind: 'text', provider: 'claude', sessionId: 'p', content: 'y'.repeat(9 * 1024 * 1024) });
+    const afterHuge = chatRunRegistry.replayEvents('app-run-bytes', 0);
+    assert.deepEqual(afterHuge.map((event) => event.seq), [13]);
+    assert.equal(chatRunRegistry.getBufferStats().bufferedEvents, 1);
+
+    // Small events after it push the huge one out.
+    run.writer.send({ kind: 'stream_delta', provider: 'claude', sessionId: 'p', content: 'small' });
+    assert.deepEqual(chatRunRegistry.replayEvents('app-run-bytes', 0).map((event) => event.seq), [14]);
+  });
+});
