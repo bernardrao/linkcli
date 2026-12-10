@@ -1,6 +1,6 @@
 {
   "name": "linkcli",
-  "version": "1.37.11",
+  "version": "26.1210.1003",
   "productName": "LinkCli",
   "desktopName": "ai.cloudcli.desktop.desktop",
   "description": "LinkCli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
@@ -47,6 +47,8 @@
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
     "build:sea": "node scripts/sea/build.mjs",
+    "version:stamp": "node scripts/release/stamp-version.mjs",
+    "package:deb": "npm run version:stamp && npm run build && npm run build:sea && bash scripts/deb/build.sh",
     "prebuild:server": "node -e \"require('node:fs').rmSync('dist-server.next', { recursive: true, force: true })\"",
     "build:server": "tsc -p server/tsconfig.json && tsc-alias -p server/tsconfig.json",
     "postbuild:server": "node scripts/promote-dist-server.mjs",
