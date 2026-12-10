@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 
-import { WebSocket, WebSocketServer, type VerifyClientCallbackSync } from 'ws';
+import { WebSocket, WebSocketServer, type VerifyClientCallbackAsync } from 'ws';
 
 import { handleChatConnection } from '@/modules/websocket/services/chat-websocket.service.js';
 import { verifyWebSocketClient } from '@/modules/websocket/services/websocket-auth.service.js';
@@ -14,7 +14,20 @@ type WebSocketServerDependencies = {
   chat: Parameters<typeof handleChatConnection>[2];
   shell: Parameters<typeof handleShellConnection>[1];
   getPluginPort: Parameters<typeof handlePluginWsProxy>[2];
+  /** URL prefix the app is served under ('' = root); upgrades outside it are refused with 404. */
+  basePath?: string;
 };
+
+/**
+ * Returns the request path with the app's base path removed, or null when the
+ * request lies outside it. `/linkcli/ws` -> `/ws` for base `/linkcli`.
+ */
+function stripBasePath(url: string | undefined, basePath: string): string | null {
+  const pathname = new URL(url ?? '/', 'http://localhost').pathname;
+  if (!basePath) return pathname;
+  if (pathname === basePath) return '/';
+  return pathname.startsWith(`${basePath}/`) ? pathname.slice(basePath.length) : null;
+}
 
 /**
  * Used by this module's websocket gateway to keep active transports alive and
@@ -84,11 +97,17 @@ export function createWebSocketServer(
   server: HttpServer,
   dependencies: WebSocketServerDependencies
 ): WebSocketServer {
+  const basePath = dependencies.basePath ?? '';
   const wss = new WebSocketServer({
     server,
-    verifyClient: ((
-      info: Parameters<VerifyClientCallbackSync<AuthenticatedWebSocketRequest>>[0]
-    ) => verifyWebSocketClient(info, dependencies.verifyClient)),
+    verifyClient: ((info, done) => {
+      // Outside the base path nothing is served, so answer like the HTTP side does.
+      if (stripBasePath(info.req.url, basePath) === null) {
+        done(false, 404);
+        return;
+      }
+      done(verifyWebSocketClient(info, dependencies.verifyClient));
+    }) as VerifyClientCallbackAsync<AuthenticatedWebSocketRequest>,
   });
 
   wss.on('connection', (ws, request) => {
@@ -96,7 +115,7 @@ export function createWebSocketServer(
 
     const incomingRequest = request as AuthenticatedWebSocketRequest;
     const url = incomingRequest.url ?? '/';
-    const pathname = new URL(url, 'http://localhost').pathname;
+    const pathname = stripBasePath(url, basePath) ?? '';
 
     if (pathname === '/shell') {
       const shellUrl = new URL(url, 'http://localhost');

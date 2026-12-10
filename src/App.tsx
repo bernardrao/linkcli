@@ -9,6 +9,7 @@ import { WebSocketProvider } from '@/shared/context/WebSocketContext';
 import { PluginsProvider } from '@/modules/plugins';
 import { ProjectWorkspaceRoute } from '@/modules/project-workspace';
 import { i18n } from '@/modules/i18n';
+import { getAppBasePath } from '@/shared/utils';
 
 const DEPLOYMENT_ASSET_DIRECTORIES = new Set(['assets', 'static', 'icons', 'images']);
 
@@ -26,6 +27,15 @@ const DEPLOYMENT_ASSET_DIRECTORIES = new Set(['assets', 'static', 'icons', 'imag
  * contain a directory even though there is no application basename.
  */
 function detectRouterBasename() {
+  // The LinkCli server injects the path it mounts the app under (BASE_PATH), and
+  // the Vite dev server serves from its own absolute base; either is authoritative.
+  const appBasePath = getAppBasePath();
+  const injectedBasePath = typeof window !== 'undefined'
+    && typeof (window as Window & { __LINKCLI_BASE_PATH__?: unknown }).__LINKCLI_BASE_PATH__ === 'string';
+  if (appBasePath || injectedBasePath) {
+    return appBasePath;
+  }
+
   // Deployments can pin the router basename by setting window.__ROUTER_BASENAME__ in
   // index.html, so read it through a local widening instead of augmenting global Window.
   const explicitBasename =

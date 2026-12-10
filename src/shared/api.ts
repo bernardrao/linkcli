@@ -3,7 +3,7 @@ import {
   getStoredAuthToken,
   storeAuthToken,
 } from '@/shared/authToken';
-import { IS_PLATFORM } from '@/shared/utils';
+import { IS_PLATFORM, withBasePath } from '@/shared/utils';
 import { readVoiceConfig, voiceConfigHeaders } from '@/shared/voiceConfig';
 
 // Headers are a plain record rather than the full `HeadersInit` union so the
@@ -30,7 +30,8 @@ export const authenticatedFetch = (
     defaultHeaders['Authorization'] = `Bearer ${token}`;
   }
 
-  return fetch(url, {
+  // Endpoint paths are written root-relative; the base path is added here, once.
+  return fetch(withBasePath(url), {
     ...options,
     // Every response here can carry X-Refreshed-Token or X-Auth-Error, and a
     // served-from-cache response replays the headers it was stored with. Those
@@ -200,13 +201,13 @@ const pluginAssetPath = (pluginName: string, assetFile: string) =>
 export const api = {
   // Auth endpoints (no token required)
   auth: {
-    status: () => fetch('/api/auth/status'),
-    login: (username: string, password: string) => fetch('/api/auth/login', {
+    status: () => fetch(withBasePath('/api/auth/status')),
+    login: (username: string, password: string) => fetch(withBasePath('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
     }),
-    register: (username: string, password: string) => fetch('/api/auth/register', {
+    register: (username: string, password: string) => fetch(withBasePath('/api/auth/register'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
@@ -256,13 +257,13 @@ export const api = {
   // EventSource cannot send an Authorization header, so the token rides along as
   // a query parameter on the streaming endpoints below.
   cloneProjectProgressUrl: ({ cloneId }: { cloneId: string }) =>
-    `/api/projects/clone-progress${query({ cloneId, token: getStoredAuthToken() })}`,
+    withBasePath(`/api/projects/clone-progress${query({ cloneId, token: getStoredAuthToken() })}`),
   searchConversationsUrl: (searchQuery: string, limit = 50) =>
-    `/api/providers/search/sessions${query({
+    withBasePath(`/api/providers/search/sessions${query({
       q: searchQuery,
       limit,
       token: getStoredAuthToken(),
-    })}`,
+    })}`),
 
   // Session endpoints. Provider/project metadata are resolved by the backend
   // from the session id.
@@ -334,8 +335,9 @@ export const api = {
     del(`/api/file-tree/projects/${projectId}/files`, { path, type }),
 
   // Uploads with a progress bar go through XMLHttpRequest, which needs the URL.
+  // Handed to an XMLHttpRequest, which bypasses authenticatedFetch, so it carries the base path itself.
   uploadFilesUrl: (projectId: string) =>
-    `/api/file-tree/projects/${encodeURIComponent(projectId)}/files/upload`,
+    withBasePath(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files/upload`),
 
   // Browse filesystem for project suggestions
   browseFilesystem: (dirPath: string | null = null) =>

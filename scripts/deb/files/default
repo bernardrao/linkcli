@@ -6,6 +6,10 @@
 # Port to listen on.
 #SERVER_PORT=3001
 
+# URL path the web UI, API and WebSockets live under: https://<host>:<port>/linkcli/
+# Every other path answers an empty 404. Set to / to serve from the root instead.
+#BASE_PATH=/linkcli
+
 # Address to listen on. 0.0.0.0 = every interface (LAN access);
 # 127.0.0.1 = this machine only.
 #HOST=0.0.0.0

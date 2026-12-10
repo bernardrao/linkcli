@@ -15,6 +15,43 @@ export const IS_PLATFORM = import.meta.env?.VITE_IS_PLATFORM === 'true';
 
 // ---------------------------
 
+//----------------- URL BASE PATH ------------
+
+/**
+ * URL prefix the server mounts the app under ('' at the domain root, else e.g. '/linkcli').
+ * The server writes it into index.html as window.__LINKCLI_BASE_PATH__; the Vite dev
+ * server has no such page, so its own absolute `base` is used there instead.
+ * The router basename and every absolute URL the client builds start from it.
+ */
+export function getAppBasePath(): string {
+  if (typeof window !== 'undefined') {
+    const injected = (window as Window & { __LINKCLI_BASE_PATH__?: unknown }).__LINKCLI_BASE_PATH__;
+    if (typeof injected === 'string') {
+      return injected.replace(/\/+$/, '');
+    }
+  }
+  const viteBase = import.meta.env?.BASE_URL ?? '/';
+  return viteBase.startsWith('/') ? viteBase.replace(/\/+$/, '') : '';
+}
+
+/**
+ * Prefixes a root-relative URL ('/api/...', '/ws', '/sw.js') with the app's base path.
+ * Absolute URLs (with a scheme or '//') and already-prefixed paths are returned
+ * unchanged, so it is safe to apply at a shared choke point such as authenticatedFetch.
+ */
+export function withBasePath(url: string): string {
+  const basePath = getAppBasePath();
+  if (!basePath || !url.startsWith('/') || url.startsWith('//')) {
+    return url;
+  }
+  if (url === basePath || url.startsWith(`${basePath}/`) || url.startsWith(`${basePath}?`)) {
+    return url;
+  }
+  return `${basePath}${url}`;
+}
+
+// ---------------------------
+
 //----------------- TAILWIND CLASS COMPOSITION ------------
 
 /**

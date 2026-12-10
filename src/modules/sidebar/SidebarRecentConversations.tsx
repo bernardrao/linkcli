@@ -4,7 +4,7 @@ import type { MouseEvent } from 'react';
 import type { TFunction } from 'i18next';
 
 import { Button, LLMProviderLogo, Tooltip } from '@/shared/ui';
-import { cn } from '@/shared/utils';
+import { cn, withBasePath } from '@/shared/utils';
 import type { ProjectSession, RecentConversationListItem, SessionRowActions } from '@/shared/types';
 import { formatCompactAge } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
@@ -223,7 +223,7 @@ export default function SidebarRecentConversations({
               )}
 
               <a
-                href={`/session/${conversation.sessionId}`}
+                href={withBasePath(`/session/${conversation.sessionId}`)}
                 onClick={handleClick}
                 data-testid="recent-conversation-row"
                 className={cn(

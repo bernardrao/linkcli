@@ -7,7 +7,7 @@ import { WebSocket, type RawData } from 'ws';
 
 import { buildChatTerminalArgv } from '@/modules/chat-terminal/index.js';
 import { resolveCodexCommandLine } from '@/modules/providers/index.js';
-import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
+import { parseIncomingJsonObject, readBasePath, stripAnsiSequences } from '@/shared/utils.js';
 import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 type ShellIncomingMessage = {
@@ -315,7 +315,7 @@ function buildShellCommand(
       command,
       claudeFollowsAppTheme: false,
       env: {
-        LINKCLI_URL: `http://127.0.0.1:${port}`,
+        LINKCLI_URL: `http://127.0.0.1:${port}${readBasePath()}`,
         ...(connectionToken ? { LINKCLI_TOKEN: connectionToken } : {}),
       },
     };

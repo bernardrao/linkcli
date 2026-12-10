@@ -945,7 +945,8 @@ test('agent mode opens the server\'s own session through the terminal chat clien
   assert.match(call.command, /chat-terminal-client\.(js|ts)'? '--session' 'shared-/);
   assert.doesNotMatch(call.command, /claude --resume/);
   assert.equal(call.env.LINKCLI_TOKEN, 'page-token', 'the client joins as the page\'s user');
-  assert.match(String(call.env.LINKCLI_URL), /^http:\/\/127\.0\.0\.1:\d+$/);
+  // The pty client reaches the API on loopback, under the base path (default /linkcli).
+  assert.match(String(call.env.LINKCLI_URL), /^http:\/\/127\.0\.0\.1:\d+\/linkcli$/);
 
   // A new chat (no session yet) is created in the project by the client.
   launch(shared, { provider: 'codex', hasSession: false });

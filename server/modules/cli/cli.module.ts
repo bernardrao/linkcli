@@ -6,7 +6,7 @@ import path from 'node:path';
 import spawn from 'cross-spawn';
 
 import type { CliApplication, CliPackageMetadata } from '@/shared/types.js';
-import { findApplicationRoot, getModuleDirectory } from '@/shared/utils.js';
+import { findApplicationRoot, getModuleDirectory, readBasePath } from '@/shared/utils.js';
 
 import { createCliService } from './cli.service.js';
 import { createSandboxCommandService } from './sandbox.service.js';
@@ -100,7 +100,11 @@ export function createCliApplication(): CliApplication {
     },
     attachToSession: async (argumentsList) => {
       const { readChatTerminalOptions, runChatTerminalClient } = await import('../chat-terminal/index.js');
-      return runChatTerminalClient(readChatTerminalOptions(argumentsList, process.env));
+      // The client itself stays free of server imports, so the default URL
+      // (with the base path) is worked out here.
+      const port = process.env.SERVER_PORT || process.env.PORT || '3001';
+      const environment = { LINKCLI_URL: `http://127.0.0.1:${port}${readBasePath()}`, ...process.env };
+      return runChatTerminalClient(readChatTerminalOptions(argumentsList, environment));
     },
     startBrowserUseMcp: async () => {
       const { startBrowserUseMcp } = await import('../browser-use/index.js');

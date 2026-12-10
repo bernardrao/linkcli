@@ -1568,6 +1568,38 @@ export function isNewerVersion(candidate: string, current: string): boolean {
 }
 
 // ---------------------------
+//----------------- URL BASE PATH ------------
+/**
+ * URL path the web UI, API and WebSockets are served under when BASE_PATH is unset.
+ * Everything outside it answers a bare 404, so scanners probing `/` find nothing.
+ */
+export const DEFAULT_BASE_PATH = '/linkcli';
+
+/**
+ * Reads the URL path prefix LinkCli is served under (BASE_PATH).
+ *
+ * Returns '' for the domain root (BASE_PATH set to '' or '/') or a normalized
+ * '/segment[/segment]' with no trailing slash; unset means DEFAULT_BASE_PATH.
+ * Throws on characters that cannot appear in a plain path, so a typo stops the
+ * server at startup instead of producing an unreachable UI.
+ * Used by the server entrypoint (mounting), the WebSocket server (upgrade
+ * paths), and the loopback clients (`linkcli attach`, browser-use MCP) that
+ * call this server's own API.
+ */
+export function readBasePath(value: string | undefined = process.env.BASE_PATH): string {
+  if (value === undefined) {
+    return DEFAULT_BASE_PATH;
+  }
+  const segments = value.trim().split('/').filter(Boolean);
+  for (const segment of segments) {
+    if (!/^[A-Za-z0-9._~-]+$/.test(segment) || segment === '.' || segment === '..') {
+      throw new Error(`BASE_PATH "${value}" is not a valid URL path (use letters, digits, ".", "_", "~" or "-", e.g. /linkcli).`);
+    }
+  }
+  return segments.length > 0 ? `/${segments.join('/')}` : '';
+}
+
+// ---------------------------
 //----------------- RUNTIME PATH RESOLUTION UTILITIES ------------
 /**
  * Resolves the directory containing an ES module from `import.meta.url`.

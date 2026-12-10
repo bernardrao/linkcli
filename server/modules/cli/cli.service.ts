@@ -9,7 +9,7 @@ import type {
   CliPackageMetadata,
   SandboxCommandService,
 } from '@/shared/types.js';
-import { terminalTextStyles } from '@/shared/utils.js';
+import { readBasePath, terminalTextStyles } from '@/shared/utils.js';
 
 type CliServiceDependencies = {
   applicationRoot: string;
@@ -103,6 +103,12 @@ function showStatus(dependencies: CliServiceDependencies): void {
   const environmentFilePath = environment.CLOUDCLI_ENV_FILE || path.join(dependencies.applicationRoot, '.env');
   const httpsEnabled = isHttpsSettingOn(environment.HTTPS);
   const serverPort = environment.SERVER_PORT || environment.PORT || '3001';
+  let basePath = '';
+  try {
+    basePath = readBasePath(environment.BASE_PATH);
+  } catch (error) {
+    output.log(`\n${terminalTextStyles.error('[ERROR]')} ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   output.log(`\n${terminalTextStyles.bright('LinkCli - Status')}\n`);
   output.log(terminalTextStyles.dim('═'.repeat(60)));
@@ -126,6 +132,7 @@ function showStatus(dependencies: CliServiceDependencies): void {
   output.log(`       DATABASE_PATH: ${terminalTextStyles.dim(environment.DATABASE_PATH || '(using default location)')}`);
   output.log(`       CLAUDE_CLI_PATH: ${terminalTextStyles.dim(environment.CLAUDE_CLI_PATH || 'claude (default)')}`);
   output.log(`       CONTEXT_WINDOW: ${terminalTextStyles.dim(environment.CONTEXT_WINDOW || '160000 (default)')}`);
+  output.log(`       BASE_PATH: ${terminalTextStyles.dim((basePath || '/') + (environment.BASE_PATH === undefined ? ' (default)' : ''))}`);
   showHttpsStatus(dependencies, httpsEnabled);
   output.log(`\n${terminalTextStyles.info('[INFO]')} Claude Projects Folder:`);
   output.log(`       ${terminalTextStyles.dim(claudeProjectsPath)}`);
@@ -147,7 +154,7 @@ function showStatus(dependencies: CliServiceDependencies): void {
   output.log(`      ${terminalTextStyles.dim('>')} Use ${terminalTextStyles.bright('linkcli --port 8080')} to run on a custom port`);
   output.log(`      ${terminalTextStyles.dim('>')} Use ${terminalTextStyles.bright('linkcli --database-path /path/to/db')} for custom database`);
   output.log(`      ${terminalTextStyles.dim('>')} Run ${terminalTextStyles.bright('linkcli help')} for all options`);
-  output.log(`      ${terminalTextStyles.dim('>')} Access the UI at ${httpsEnabled ? 'https' : 'http'}://localhost:${serverPort}\n`);
+  output.log(`      ${terminalTextStyles.dim('>')} Access the UI at ${httpsEnabled ? 'https' : 'http'}://localhost:${serverPort}${basePath}/\n`);
 }
 
 // Settings file the deb's systemd unit loads (EnvironmentFile=).
@@ -256,6 +263,8 @@ Examples:
 Environment Variables:
   SERVER_PORT         Set server port (default: 3001)
   PORT                Set server port (default: 3001) (LEGACY)
+  BASE_PATH           URL path the UI and API live under (default: /linkcli);
+                      / serves from the root. Other paths answer 404
   DATABASE_PATH       Set custom database location
   CLAUDE_CLI_PATH     Set custom Claude CLI path
   CONTEXT_WINDOW      Fallback context window size (default: 160000)

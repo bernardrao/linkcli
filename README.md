@@ -56,7 +56,7 @@ LinkCli 是一个网页界面，后台调用你本机装好并登录过的 `clau
 sudo apt install ./linkcli-server_<版本>_amd64.deb
 ```
 
-用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `linkcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
+用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `linkcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001/linkcli/`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
 
 服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/linkcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart linkcli-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
 
@@ -111,6 +111,7 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 | 变量 | 说明 | 默认 |
 |---|---|---|
 | `SERVER_PORT` | 端口 | `3001` |
+| `BASE_PATH` | 网页、API、WebSocket 所在的子路径，如 `https://<主机>:3001/linkcli/`。子路径以外的地址一律返回空 404（不透露这里跑着什么）。设为 `/` 改回从根路径访问 | `/linkcli` |
 | `HOST` | 监听地址；`127.0.0.1` 只允许本机访问 | `0.0.0.0` |
 | `HTTPS` | `false` 时只用 HTTP（同 `--http`） | `true` |
 | `HTTPS_HOSTS` | 证书额外包含的域名或 IP，逗号分隔 | 自动包含本机名和所有网卡 IP |
@@ -132,7 +133,7 @@ deb 服务的设置在 `/etc/default/linkcli`，每个用户也可以写在自�
 
 ### HTTPS 证书
 
-证书在第一次启动时生成在 `~/.linkcli/tls/`，也可以从 `https://<IP>:3001/linkcli-ca.crt` 下载。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
+证书在第一次启动时生成在 `~/.linkcli/tls/`，也可以从 `https://<IP>:3001/linkcli/linkcli-ca.crt` 下载。把其中的 `ca.crt` 拷到每台要访问的设备上导入一次：
 
 - **iPhone / iPad**：用 AirDrop 或邮件发过去，打开后安装描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」里打开对它的完全信任。
 - **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书。
@@ -151,7 +152,7 @@ HTTPS_KEY_FILE=/home/me/.linkcli/tls/privkey.pem
 
 - 两个文件要让运行服务的那个用户能读。
 - 证书续期后（包括从别的机器同步过来），服务一小时内自动换上新证书，不用重启；文件只写了一半、证书和私钥对不上时会继续用旧的，日志里有警告。
-- 访问时要用证书上的域名（`https://linkcli.example.com:3001`），并让这个域名在局域网里解析到这台机器（路由器 DNS 或 hosts）；直接用 IP 访问会提示证书不匹配。
+- 访问时要用证书上的域名（`https://linkcli.example.com:3001/linkcli/`），并让这个域名在局域网里解析到这台机器（路由器 DNS 或 hosts）；直接用 IP 访问会提示证书不匹配。
 - 用自己的证书时，`/linkcli-ca.crt` 不再提供下载。
 
 acme.sh 在别的机器上签发时，可以用它的 `--install-cert` 加 `--reloadcmd` 把新证书拷过来，比如：

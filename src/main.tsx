@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { scan } from 'react-scan'
 
 import App from '@/App'
+import { withBasePath } from '@/shared/utils'
 import '@/index.css'
 import 'katex/dist/katex.min.css'
 
@@ -18,9 +19,22 @@ scan({ enabled: import.meta.env.DEV && localStorage.getItem('react-scan') === 'o
 
 // Register service worker for PWA + Web Push support
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(err => {
-    console.warn('Service worker registration failed:', err);
-  });
+  const serviceWorkerUrl = withBasePath('/sw.js')
+  const appScope = new URL(withBasePath('/'), window.location.origin).href
+  // A worker registered before BASE_PATH existed controls '/', which covers this
+  // page too; drop any registration whose scope is not this app's.
+  navigator.serviceWorker.getRegistrations()
+    .then((registrations) => Promise.all(
+      registrations
+        .filter((registration) => registration.scope !== appScope)
+        .map((registration) => registration.unregister()),
+    ))
+    .catch(() => undefined)
+    .finally(() => {
+      navigator.serviceWorker.register(serviceWorkerUrl).catch(err => {
+        console.warn('Service worker registration failed:', err);
+      });
+    })
 }
 
 const rootElement = document.getElementById('root')

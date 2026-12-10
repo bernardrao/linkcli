@@ -8,7 +8,7 @@ import spawn from 'cross-spawn';
 
 import { appConfigDb } from '@/modules/database/index.js';
 import { providerMcpService } from '@/modules/providers/index.js';
-import { getModuleDirectory } from '@/shared/utils.js';
+import { getModuleDirectory, readBasePath } from '@/shared/utils.js';
 
 import { getBrowserUseRuntime } from './browser-use-runtime.js';
 import { getAppDataDir } from '@/shared/app-data-dir.js';
@@ -181,7 +181,7 @@ function getMcpCommand(): { command: string; args: string[] } {
 
 function getMcpApiUrl(): string {
   const port = process.env.SERVER_PORT || process.env.PORT || '3001';
-  return `http://127.0.0.1:${port}/api/browser-use-mcp`;
+  return `http://127.0.0.1:${port}${readBasePath()}/api/browser-use-mcp`;
 }
 
 async function removeMcpServerFromAllProviders(name: string) {

@@ -4,7 +4,7 @@ import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal,
 import type { TFunction } from 'i18next';
 
 import { Dialog, DialogContent, DialogTitle, LLMProviderLogo, Tooltip, buttonVariants } from '@/shared/ui';
-import { cn } from '@/shared/utils';
+import { cn, withBasePath } from '@/shared/utils';
 import type { LLMProvider, Project, ProjectSession, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
 import { PROVIDER_LABELS, createSessionViewModel, formatCompactAge } from '@/modules/sidebar/utils/sidebarProjectFormatting';
@@ -403,7 +403,7 @@ function SidebarSessionItem({
       {!isCompact && (
       <div>
         <a
-          href={`/session/${session.id}`}
+          href={withBasePath(`/session/${session.id}`)}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
           aria-disabled={isSelecting && !isSelectable ? true : undefined}

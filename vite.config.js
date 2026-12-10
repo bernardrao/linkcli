@@ -9,7 +9,7 @@ import { getConnectableHost, normalizeLoopbackHost } from './shared/networkHosts
 // injecting it keeps the frontend free of imports that reach outside src/.
 const pkg = createRequire(import.meta.url)('./package.json')
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // Load env file based on `mode` in the current working directory.
   const env = loadEnv(mode, process.cwd(), '')
 
@@ -23,8 +23,16 @@ export default defineConfig(({ mode }) => {
   const proxyHost = getConnectableHost(configuredHost)
   // TODO: Remove support for legacy PORT variables in all locations in a future major release, leaving only SERVER_PORT.
   const serverPort = env.SERVER_PORT || env.PORT || 3001
+  // Same rule as readBasePath() on the server: unset -> /linkcli, '' or '/' -> root.
+  const basePath = env.BASE_PATH === undefined
+    ? '/linkcli'
+    : env.BASE_PATH.split('/').filter(Boolean).map((segment) => `/${segment}`).join('')
 
   return {
+    // The build uses relative asset URLs so one bundle works under any BASE_PATH:
+    // the server injects <base href> into index.html. The dev server has no such
+    // page, so it serves from the absolute base path itself.
+    base: command === 'build' ? './' : `${basePath}/`,
     plugins: [react()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version)
@@ -38,16 +46,17 @@ export default defineConfig(({ mode }) => {
       host,
       port: parseInt(env.VITE_PORT) || 5173,
       proxy: {
-        '/api': `http://${proxyHost}:${serverPort}`,
-        '/ws': {
+        [`${basePath}/api`]: `http://${proxyHost}:${serverPort}`,
+        [`${basePath}/health`]: `http://${proxyHost}:${serverPort}`,
+        [`${basePath}/ws`]: {
           target: `ws://${proxyHost}:${serverPort}`,
           ws: true
         },
-        '/shell': {
+        [`${basePath}/shell`]: {
           target: `ws://${proxyHost}:${serverPort}`,
           ws: true
         },
-        '/plugin-ws': {
+        [`${basePath}/plugin-ws`]: {
           target: `ws://${proxyHost}:${serverPort}`,
           ws: true
         }

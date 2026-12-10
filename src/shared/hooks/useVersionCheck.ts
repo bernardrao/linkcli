@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 
 import { APP_VERSION } from '@/shared/constants';
+import { withBasePath } from '@/shared/utils';
 import type { InstallMode, ReleaseInfo } from '@/shared/types';
 
 /**
@@ -34,7 +35,7 @@ export const useVersionCheck = (owner: string, repo: string) => {
   useEffect(() => {
     const fetchHealth = async () => {
       try {
-        const response = await fetch('/health');
+        const response = await fetch(withBasePath('/health'));
         const data = await response.json();
         if (data.installMode === 'npm' || data.installMode === 'git') {
           setInstallMode(data.installMode);

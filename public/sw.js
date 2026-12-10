@@ -2,9 +2,12 @@
 // Cache only manifest (needed for PWA install). HTML and JS are never pre-cached
 // so a rebuild + refresh always picks up the latest assets.
 const CACHE_NAME = 'claude-ui-v2';
-const urlsToCache = [
-  '/manifest.json'
-];
+// The app may be served under a path prefix (BASE_PATH, e.g. /linkcli/). This
+// worker is registered from there, so its scope is the app's root URL.
+const SCOPE_URL = self.registration.scope;
+const appUrl = (relativePath) => new URL(relativePath, SCOPE_URL).href;
+const MANIFEST_URL = appUrl('manifest.json');
+const urlsToCache = [MANIFEST_URL];
 
 // Install event
 self.addEventListener('install', event => {
@@ -27,7 +30,7 @@ self.addEventListener('fetch', event => {
   // Navigation requests (HTML) — always go to network, no caching
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/manifest.json').then(() =>
+      fetch(event.request).catch(() => caches.match(MANIFEST_URL).then(() =>
         new Response('<h1>Offline</h1><p>Please check your connection.</p>', {
           headers: { 'Content-Type': 'text/html' }
         })
@@ -84,8 +87,8 @@ self.addEventListener('push', event => {
 
   const options = {
     body: payload.body || '',
-    icon: '/logo-256.png',
-    badge: '/logo-128.png',
+    icon: appUrl('logo-256.png'),
+    badge: appUrl('logo-128.png'),
     data: payload.data || {},
     tag: payload.data?.tag || `${payload.data?.sessionId || 'global'}:${payload.data?.code || 'default'}`,
     renotify: true
@@ -102,12 +105,13 @@ self.addEventListener('notificationclick', event => {
 
   const sessionId = event.notification.data?.sessionId;
   const provider = event.notification.data?.provider || null;
+  // Router path for an open page; the full URL (with the base path) for a new window.
   const urlPath = sessionId ? `/session/${sessionId}` : '/';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
       for (const client of clientList) {
-        if (client.url.includes(self.location.origin)) {
+        if (client.url.startsWith(SCOPE_URL)) {
           await client.focus();
           client.postMessage({
             type: 'notification:navigate',
@@ -118,7 +122,7 @@ self.addEventListener('notificationclick', event => {
           return;
         }
       }
-      return self.clients.openWindow(urlPath);
+      return self.clients.openWindow(appUrl(urlPath.slice(1)));
     })
   );
 });

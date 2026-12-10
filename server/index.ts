@@ -8,7 +8,7 @@ import http from 'http';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 
-import { AppError, findApplicationRoot, getModuleDirectory, IS_PLATFORM, terminalTextStyles } from '@/shared/utils.js';
+import { AppError, findApplicationRoot, getModuleDirectory, IS_PLATFORM, readBasePath, terminalTextStyles } from '@/shared/utils.js';
 import {
     closeSessionsWatcher,
     initializeSessionsWatcher,
@@ -83,8 +83,15 @@ const systemRoutes = createSystemModule({
 });
 console.log('SERVER_PORT from env:', process.env.SERVER_PORT);
 
+// URL prefix everything is served under (BASE_PATH, default /linkcli). With a
+// prefix, `app` is mounted on an outer app whose only other answer is a bare 404,
+// so requests that do not know the path (scanners, bots) learn nothing.
+const BASE_PATH = readBasePath();
 const app = express();
-const server = http.createServer(app);
+app.disable('x-powered-by');
+const rootApp = express();
+rootApp.disable('x-powered-by');
+const server = http.createServer(BASE_PATH ? rootApp : app);
 const queryClaude = providerRuntimeService.getRunner('claude');
 const queryCursor = providerRuntimeService.getRunner('cursor');
 const queryCodex = providerRuntimeService.getRunner('codex');
@@ -124,6 +131,7 @@ createWebSocketServer(server, {
         },
     },
     getPluginPort,
+    basePath: BASE_PATH,
 });
 
 app.use(cors({ exposedHeaders: ['X-Refreshed-Token', 'X-Auth-Error'] }));
@@ -225,6 +233,8 @@ app.use(express.static(path.join(APP_ROOT, 'public')));
 // Static files served after API routes
 // Add cache control: HTML files should not be cached, but assets can be cached
 app.use(express.static(path.join(APP_ROOT, 'dist'), {
+    // index.html is served below with the base path filled in, never as a plain file.
+    index: false,
     setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
             // Prevent HTML caching to avoid service worker issues after builds
@@ -262,13 +272,33 @@ app.get('*', (req, res) => {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
-        res.sendFile(indexPath);
+        res.type('html').send(renderIndexHtml(indexPath));
     } else {
         // In development, redirect to Vite dev server only if dist doesn't exist
         const redirectHost = getConnectableHost(req.hostname);
-        res.redirect(`${req.protocol}://${redirectHost}:${VITE_PORT}`);
+        res.redirect(`${req.protocol}://${redirectHost}:${VITE_PORT}${BASE_PATH}/`);
     }
 });
+
+/**
+ * The built index.html with the base path filled in. The client is built with
+ * relative asset URLs; `<base href>` makes them resolve from deep routes such as
+ * /linkcli/session/x, and __LINKCLI_BASE_PATH__ tells the client where the API,
+ * WebSockets and router live.
+ */
+function renderIndexHtml(indexPath: string): string {
+    const html = fs.readFileSync(indexPath, 'utf8');
+    const baseTags = `<base href="${BASE_PATH}/" /><script>window.__LINKCLI_BASE_PATH__=${JSON.stringify(BASE_PATH)};</script>`;
+    return html.replace(/<head>/i, `<head>${baseTags}`);
+}
+
+if (BASE_PATH) {
+    rootApp.use(BASE_PATH, app);
+    // Anything outside the base path: an empty 404 that does not name the app.
+    rootApp.use((_req, res) => {
+        res.status(404).end();
+    });
+}
 
 // global error middleware must be last
 app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
@@ -334,7 +364,7 @@ async function writeLocalServerMarker() {
         pid: process.pid,
         host: HOST,
         port: Number.parseInt(String(SERVER_PORT), 10),
-        url: `http://${DISPLAY_HOST}:${SERVER_PORT}`,
+        url: `http://${DISPLAY_HOST}:${SERVER_PORT}${BASE_PATH}`,
         installMode,
         appRoot: APP_ROOT,
         updatedAt: new Date().toISOString(),
@@ -380,10 +410,10 @@ async function startServer() {
         console.log('');
 
         if (isProduction) {
-            console.log(`${terminalTextStyles.info('[INFO]')} To run in production mode, go to ${PUBLIC_PROTOCOL}://${DISPLAY_HOST}:${SERVER_PORT}`);
+            console.log(`${terminalTextStyles.info('[INFO]')} To run in production mode, go to ${PUBLIC_PROTOCOL}://${DISPLAY_HOST}:${SERVER_PORT}${BASE_PATH}/`);
         }
 
-        console.log(`${terminalTextStyles.info('[INFO]')} To run in development mode with hot-module replacement, go to http://${DISPLAY_HOST}:${VITE_PORT}`);
+        console.log(`${terminalTextStyles.info('[INFO]')} To run in development mode with hot-module replacement, go to http://${DISPLAY_HOST}:${VITE_PORT}${BASE_PATH}/`);
    
         // HTTPS mode keeps `server` for all request/WebSocket handling and only
         // moves listen() to a listener that accepts HTTPS and loopback HTTP on one port.
@@ -405,9 +435,9 @@ async function startServer() {
             console.log(`  ${terminalTextStyles.bright('LinkCli Server - Ready')}`);
             console.log(terminalTextStyles.dim('═'.repeat(63)));
             console.log('');
-            console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright(PUBLIC_PROTOCOL + '://' + DISPLAY_HOST + ':' + SERVER_PORT)}`);
+            console.log(`${terminalTextStyles.info('[INFO]')} Server URL:  ${terminalTextStyles.bright(PUBLIC_PROTOCOL + '://' + DISPLAY_HOST + ':' + SERVER_PORT + BASE_PATH + '/')}`);
             if (httpsCredentials?.caCertPath) {
-                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at /linkcli-ca.crt)`);
+                console.log(`${terminalTextStyles.info('[INFO]')} HTTPS CA:    ${terminalTextStyles.dim(httpsCredentials.caCertPath)} (install on devices to trust; also at ${BASE_PATH}/linkcli-ca.crt)`);
             }
             console.log(`${terminalTextStyles.info('[INFO]')} Installed at: ${terminalTextStyles.dim(appInstallPath)}`);
             console.log(`${terminalTextStyles.tip('[TIP]')}  Run "linkcli status" for full configuration details`);
