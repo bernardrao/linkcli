@@ -1,14 +1,7 @@
 import { useCallback, useRef } from 'react';
 
 import { api } from '@/shared/api';
-import type { Project } from '@/shared/types';
-
-type FileNode = {
-  type: 'file' | 'directory';
-  name: string;
-  path: string;
-  children?: FileNode[];
-};
+import type { FileIndex, Project } from '@/shared/types';
 
 type FlatFile = {
   name: string;
@@ -25,16 +18,6 @@ const normalize = (value: string): string => value.replace(/\\/g, '/');
 // `C:/…`; counting it as absolute lets a Windows server resolve it as-is and a
 // POSIX one answer an honest 404 instead of opening some other file.
 const isAbsoluteRef = (value: string): boolean => /^(\/|[A-Za-z]:\/)/.test(value);
-
-const flatten = (nodes: FileNode[], out: FlatFile[]): void => {
-  for (const node of nodes) {
-    if (node.type === 'file') {
-      out.push({ name: node.name, path: node.path });
-    } else if (node.children && node.children.length > 0) {
-      flatten(node.children, out);
-    }
-  }
-};
 
 // References inside chat messages are often bare basenames (`foo.ts`) or partial
 // paths (`utils/foo.ts`) rather than full paths, so match by path suffix and
@@ -59,7 +42,7 @@ const findBestMatch = (files: FlatFile[], ref: string): string | null => {
 
 /**
  * Wraps an `onFileOpen` handler so a possibly bare/partial file reference is
- * resolved against the project's file tree (cached per project) before the file
+ * resolved against the project's file index (cached per project) before the file
  * is opened in the in-app editor.
  */
 export function useFileOpenResolver(
@@ -82,15 +65,12 @@ export function useFileOpenResolver(
 
     const filesPromise = (async () => {
       try {
-        const response = await api.getFiles(projectId);
+        const response = await api.getFileIndex(projectId);
         if (!response.ok) {
           return [];
         }
-        const data = await response.json();
-        const tree: FileNode[] = Array.isArray(data) ? data : [];
-        const flat: FlatFile[] = [];
-        flatten(tree, flat);
-        return flat;
+        const data = (await response.json()) as Partial<FileIndex> | null;
+        return Array.isArray(data?.files) ? data.files.map(({ name, path }) => ({ name, path })) : [];
       } catch {
         return [];
       }

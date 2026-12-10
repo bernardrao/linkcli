@@ -19,6 +19,8 @@ type FileTreeListProps = {
   onDownload?: (item: FileTreeNodeType) => void;
   onUpload?: (path: string) => void;
   onRefresh?: () => void;
+  // Hides the item from the tree through a project ignore rule.
+  onIgnore?: (item: FileTreeNodeType) => void;
   // Drag-and-drop upload targeting
   dropTarget?: string | null;
   onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
@@ -49,6 +51,7 @@ export default function FileTreeList({
   onDownload,
   onUpload,
   onRefresh,
+  onIgnore,
   dropTarget,
   onItemDragOver,
   renamingItem,
@@ -80,6 +83,7 @@ export default function FileTreeList({
           onDownload={onDownload}
           onUpload={onUpload}
           onRefresh={onRefresh}
+          onIgnore={onIgnore}
           dropTarget={dropTarget}
           onItemDragOver={onItemDragOver}
           renamingItem={renamingItem}

@@ -19,7 +19,10 @@ function createFakeServices(overrides: Partial<FileTreeServices> = {}): FileTree
     readTextFile: unexpectedOperation,
     openFile: unexpectedOperation,
     saveTextFile: unexpectedOperation,
-    listProjectFiles: unexpectedOperation,
+    listDirectory: unexpectedOperation,
+    listFileIndex: unexpectedOperation,
+    getIgnoreSettings: unexpectedOperation,
+    setIgnorePatterns: unexpectedOperation,
     createEntry: unexpectedOperation,
     renameEntry: unexpectedOperation,
     deleteEntry: unexpectedOperation,
@@ -56,43 +59,59 @@ async function withFileTreeServer(
   }
 }
 
-test('project files route uses the File Tree API namespace and forwards the project id', async () => {
-  const inputs: Parameters<FileTreeServices['listProjectFiles']>[] = [];
+test('project files route lists the root, or the directory named by ?path=', async () => {
+  const inputs: Parameters<FileTreeServices['listDirectory']>[] = [];
   const services = createFakeServices({
-    listProjectFiles: async (...input) => {
+    listDirectory: async (...input) => {
       inputs.push(input);
-      return [];
+      return { path: '/project', entries: [], truncated: false };
     },
   });
 
   await withFileTreeServer(services, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/file-tree/projects/project-1/files`);
-
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), []);
+    assert.deepEqual(await response.json(), { path: '/project', entries: [], truncated: false });
+    await fetch(`${baseUrl}/api/file-tree/projects/project-1/files?path=${encodeURIComponent('/project/src')}`);
   });
 
-  assert.deepEqual(inputs, [['project-1', { respectGitignore: false }]]);
+  assert.deepEqual(inputs, [['project-1', null], ['project-1', '/project/src']]);
 });
 
-test('project files route requests gitignore filtering when explicitly enabled', async () => {
-  const inputs: Parameters<FileTreeServices['listProjectFiles']>[] = [];
+test('file index route and ignore routes forward to the service', async () => {
+  const saved: unknown[] = [];
   const services = createFakeServices({
-    listProjectFiles: async (...input) => {
-      inputs.push(input);
-      return [];
+    listFileIndex: async () => ({ files: [{ path: '/project/a.ts', name: 'a.ts', relativePath: 'a.ts' }], truncated: false }),
+    getIgnoreSettings: async () => ({ patterns: ['/out/'], builtIn: ['dist'] }),
+    setIgnorePatterns: async (_projectId, patterns) => {
+      saved.push(patterns);
+      return { patterns, builtIn: ['dist'] };
     },
   });
 
   await withFileTreeServer(services, async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/file-tree/projects/project-1/files?respectGitignore=true`,
-    );
+    const index = await fetch(`${baseUrl}/api/file-tree/projects/project-1/files/index`);
+    assert.deepEqual(await index.json(), { files: [{ path: '/project/a.ts', name: 'a.ts', relativePath: 'a.ts' }], truncated: false });
 
-    assert.equal(response.status, 200);
+    const settings = await fetch(`${baseUrl}/api/file-tree/projects/project-1/ignore`);
+    assert.deepEqual(await settings.json(), { patterns: ['/out/'], builtIn: ['dist'] });
+
+    const put = await fetch(`${baseUrl}/api/file-tree/projects/project-1/ignore`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patterns: ['/out/', 'logs/'] }),
+    });
+    assert.equal(put.status, 200);
+
+    const invalid = await fetch(`${baseUrl}/api/file-tree/projects/project-1/ignore`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patterns: 'logs/' }),
+    });
+    assert.equal(invalid.status, 400);
   });
 
-  assert.deepEqual(inputs, [['project-1', { respectGitignore: true }]]);
+  assert.deepEqual(saved, [['/out/', 'logs/']]);
 });
 
 test('create route parses the transport payload before invoking the service', async () => {

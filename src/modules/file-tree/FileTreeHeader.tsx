@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { ChangeEvent } from 'react';
-import { ChevronDown, Eye, FileText, FolderPlus, List, Loader2, RefreshCw, Search, TableProperties, Upload, X } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, FileText, FolderPlus, List, Loader2, RefreshCw, Search, TableProperties, Upload, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Input } from '@/shared/ui';
@@ -19,6 +19,8 @@ type FileTreeHeaderProps = {
   onUploadFiles?: (files: FileList) => void;
   onRefresh?: () => void;
   onCollapseAll?: () => void;
+  // Opens the project's ignore rules.
+  onEditIgnoreRules?: () => void;
   // Loading state
   loading?: boolean;
   operationLoading?: boolean;
@@ -37,6 +39,7 @@ export default function FileTreeHeader({
   onUploadFiles,
   onRefresh,
   onCollapseAll,
+  onEditIgnoreRules,
   loading,
   operationLoading,
   isUploading,
@@ -153,6 +156,19 @@ export default function FileTreeHeader({
               aria-label={t('fileTree.collapseAll', 'Collapse All')}
             >
               <ChevronDown className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {onEditIgnoreRules && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0"
+              onClick={onEditIgnoreRules}
+              title={t('fileTree.ignore.open', 'Hidden files and folders')}
+              aria-label={t('fileTree.ignore.open', 'Hidden files and folders')}
+              disabled={operationLoading}
+            >
+              <EyeOff className="h-3.5 w-3.5" />
             </Button>
           )}
           {/* Divider */}

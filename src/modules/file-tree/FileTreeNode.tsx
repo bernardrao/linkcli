@@ -1,6 +1,6 @@
 import type { DragEvent, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Folder, FolderOpen, Upload } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, Loader2, Upload } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import type { FileTreeNode as FileTreeNodeType, FileTreeViewMode } from '@/shared/types';
@@ -24,6 +24,8 @@ type FileTreeNodeProps = {
   onDownload?: (item: FileTreeNodeType) => void;
   onUpload?: (path: string) => void;
   onRefresh?: () => void;
+  // Hides the item from the tree through a project ignore rule.
+  onIgnore?: (item: FileTreeNodeType) => void;
   // Drag-and-drop upload targeting
   dropTarget?: string | null;
   onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
@@ -90,6 +92,7 @@ export default function FileTreeNode({
   onDownload,
   onUpload,
   onRefresh,
+  onIgnore,
   dropTarget,
   onItemDragOver,
   renamingItem,
@@ -104,6 +107,16 @@ export default function FileTreeNode({
   const isDirectory = item.type === 'directory';
   const isOpen = isDirectory && expandedDirs.has(item.path);
   const hasChildren = Boolean(isDirectory && item.children && item.children.length > 0);
+  const showsChildArea = isDirectory && isOpen && (hasChildren || item.isLoadingChildren || item.childrenTruncated);
+  // A folder the server stopped counting at its cap: flagged before anyone opens it.
+  const largeFolderBadge = isDirectory && item.childCountIsLowerBound ? (
+    <span
+      className="ml-1 flex-shrink-0 rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-700 dark:text-amber-400"
+      title={t('fileTree.largeFolder.badgeTitle', 'More than {{count}} entries', { count: item.childCount })}
+    >
+      {item.childCount}+
+    </span>
+  ) : null;
   const isRenaming = renamingItem?.path === item.path;
   const dragTargetPath = isDirectory ? item.path : getParentDirectoryPath(item.path);
   const isDropTarget = isDirectory && dropTarget === item.path;
@@ -188,6 +201,7 @@ export default function FileTreeNode({
           <div className="col-span-5 flex min-w-0 items-center gap-1.5">
             <TreeItemIcon item={item} isOpen={isOpen} renderFileIcon={renderFileIcon} />
             <span className={nameClassName}>{item.name}</span>
+            {largeFolderBadge}
           </div>
           <div className="col-span-2 text-sm tabular-nums text-muted-foreground">
             {item.type === 'file' ? formatFileSize(item.size) : ''}
@@ -200,6 +214,7 @@ export default function FileTreeNode({
           <div className="flex min-w-0 items-center gap-1.5">
             <TreeItemIcon item={item} isOpen={isOpen} renderFileIcon={renderFileIcon} />
             <span className={nameClassName}>{item.name}</span>
+            {largeFolderBadge}
           </div>
           <div className="ml-2 flex flex-shrink-0 items-center gap-3 text-sm text-muted-foreground">
             {item.type === 'file' && (
@@ -214,6 +229,7 @@ export default function FileTreeNode({
         <>
           <TreeItemIcon item={item} isOpen={isOpen} renderFileIcon={renderFileIcon} />
           <span className={nameClassName}>{item.name}</span>
+          {largeFolderBadge}
         </>
       )}
       {uploadHoverButton}
@@ -221,7 +237,7 @@ export default function FileTreeNode({
   );
 
   // Check if context menu callbacks are provided
-  const hasContextMenu = onRename || onDelete || onNewFile || onNewFolder || onCopyPath || onDownload || onRefresh;
+  const hasContextMenu = onRename || onDelete || onNewFile || onNewFolder || onCopyPath || onDownload || onRefresh || onIgnore;
 
   return (
     <div className="select-none">
@@ -236,6 +252,7 @@ export default function FileTreeNode({
           onCopyPath={onCopyPath}
           onDownload={onDownload}
           onRefresh={onRefresh}
+          onIgnore={onIgnore}
         >
           {rowContent}
         </FileContextMenu>
@@ -243,7 +260,7 @@ export default function FileTreeNode({
         rowContent
       )}
 
-      {isDirectory && isOpen && hasChildren && (
+      {showsChildArea && (
         <div className="relative">
           <span
             className="absolute bottom-0 top-0 border-l border-border/40"
@@ -269,6 +286,7 @@ export default function FileTreeNode({
               onDownload={onDownload}
               onUpload={onUpload}
               onRefresh={onRefresh}
+              onIgnore={onIgnore}
               dropTarget={dropTarget}
               onItemDragOver={onItemDragOver}
               renamingItem={renamingItem}
@@ -280,6 +298,25 @@ export default function FileTreeNode({
               operationLoading={operationLoading}
             />
           ))}
+          {item.isLoadingChildren && (
+            <div
+              className="flex items-center gap-1.5 py-[3px] text-xs text-muted-foreground"
+              style={{ paddingLeft: `${(level + 1) * 16 + 4}px` }}
+            >
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t('fileTree.loadingFolder', 'Loading…')}
+            </div>
+          )}
+          {item.childrenTruncated && (
+            <div
+              className="py-[3px] pr-2 text-xs italic text-muted-foreground"
+              style={{ paddingLeft: `${(level + 1) * 16 + 4}px` }}
+            >
+              {t('fileTree.folderTruncated', "Only {{count}} of this folder's entries are shown. Search to find the rest, or hide this folder.", {
+                count: item.children?.length ?? 0,
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

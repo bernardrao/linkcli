@@ -1540,6 +1540,56 @@ export type FileTreeNode = {
   permissionsRwx: string;
   isSymlink?: boolean;
   children?: FileTreeNode[];
+  /**
+   * Directories in a lazy listing: how many visible entries the directory holds,
+   * counted only up to the listing cap. `childCountIsLowerBound` marks a count that
+   * stopped at the cap, so the client can warn before expanding a huge directory.
+   */
+  childCount?: number;
+  childCountIsLowerBound?: boolean;
+};
+
+/**
+ * One directory level of a project's file tree (`GET .../files?path=`).
+ *
+ * `entries` are the directory's direct children, without `children`; the client
+ * fetches a subdirectory when it is expanded. `truncated` means the directory
+ * held more visible entries than one listing returns.
+ */
+export type FileTreeDirectoryListing = {
+  path: string;
+  entries: FileTreeNode[];
+  truncated: boolean;
+};
+
+/**
+ * Flat list of a project's files for search, @-mentions and path lookups
+ * (`GET .../files/index`). Walks with the same ignore rules as the tree and
+ * stops at a budget, reporting `truncated` instead of failing.
+ */
+export type FileTreeFileIndex = {
+  /** `path` is absolute; `relativePath` is from the project root, always with `/` separators. */
+  files: Array<{ path: string; name: string; relativePath: string }>;
+  truncated: boolean;
+};
+
+/**
+ * A project's File Tree ignore rules: `patterns` are the user's own
+ * gitignore-style lines (stored by LinkCli, not in the repo); `builtIn` lists the
+ * directory names hidden by default, which a `!name/` line shows again.
+ */
+export type FileTreeIgnoreSettings = {
+  patterns: string[];
+  builtIn: string[];
+};
+
+/**
+ * Storage boundary for each project's extra File Tree ignore lines. Production
+ * delegates to the Database module; tests keep them in memory.
+ */
+export type FileTreeIgnoreStore = {
+  getPatterns(projectId: string): string[];
+  setPatterns(projectId: string, patterns: string[]): void;
 };
 
 /**
@@ -1656,6 +1706,7 @@ export type FileTreeServiceDependencies = {
   fileSystem: FileTreeFileSystem;
   projects: FileTreeProjectGateway;
   workspace: FileTreeWorkspaceGateway;
+  ignoreStore: FileTreeIgnoreStore;
   resolveMimeType(filePath: string): string;
   fileSystemConcurrency: number;
   logger: FileTreeLogger;
@@ -1681,10 +1732,11 @@ export type FileTreeServices = {
     path: string;
     message: string;
   }>;
-  listProjectFiles(
-    projectId: string,
-    options?: { respectGitignore: boolean },
-  ): Promise<FileTreeNode[]>;
+  /** One directory level; `directoryPath` null lists the project root. */
+  listDirectory(projectId: string, directoryPath: string | null): Promise<FileTreeDirectoryListing>;
+  listFileIndex(projectId: string): Promise<FileTreeFileIndex>;
+  getIgnoreSettings(projectId: string): Promise<FileTreeIgnoreSettings>;
+  setIgnorePatterns(projectId: string, patterns: string[]): Promise<FileTreeIgnoreSettings>;
   createEntry(input: {
     projectId: string;
     parentPath: string;

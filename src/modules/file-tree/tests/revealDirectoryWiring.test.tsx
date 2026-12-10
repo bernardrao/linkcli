@@ -14,18 +14,22 @@ import type { Project } from '@/shared/types';
 
 const ROOT = '/home/odoo/workspace/personal';
 
-const tree = [
-  {
-    type: 'directory',
-    name: 'decisions',
-    path: `${ROOT}/decisions`,
-    children: [{ type: 'file', name: '0001-first.md', path: `${ROOT}/decisions/0001-first.md` }],
-  },
-];
+// One listing per directory, as the server answers a lazy tree.
+const listings: Record<string, unknown[]> = {
+  [ROOT]: [{ type: 'directory', name: 'decisions', path: `${ROOT}/decisions`, childCount: 1 }],
+  [`${ROOT}/decisions`]: [{ type: 'file', name: '0001-first.md', path: `${ROOT}/decisions/0001-first.md` }],
+};
 
 vi.mock('@/shared/api', () => ({
   api: {
-    getFiles: async () => ({ ok: true, json: async () => tree }),
+    listDirectory: async (_projectId: string, directoryPath: string | null) => ({
+      ok: true,
+      json: async () => ({
+        path: directoryPath ?? ROOT,
+        entries: listings[directoryPath ?? ROOT] ?? [],
+        truncated: false,
+      }),
+    }),
   },
 }));
 

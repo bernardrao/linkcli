@@ -279,6 +279,18 @@ CREATE TABLE IF NOT EXISTS session_pins (
 CREATE INDEX IF NOT EXISTS idx_session_pins_user_order ON session_pins(user_id, pin_id DESC);
 `;
 
+/**
+ * File Tree ignore rules each project adds on top of the built-in list and its
+ * .gitignore: a JSON array of gitignore-style lines, kept out of the user's repo.
+ */
+export const PROJECT_FILE_TREE_IGNORES_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS project_file_tree_ignores (
+    project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    patterns TEXT NOT NULL DEFAULT '[]',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+`;
+
 export const INIT_SCHEMA_SQL = `
 -- Initialize authentication database
 PRAGMA foreign_keys = ON;

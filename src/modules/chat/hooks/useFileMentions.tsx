@@ -3,14 +3,7 @@ import type { Dispatch, KeyboardEvent, RefObject, SetStateAction } from 'react';
 
 import { api } from '@/shared/api';
 import { escapeRegExp } from '@/modules/chat/utils/chatFormatting';
-import type { Project } from '@/shared/types';
-
-type ProjectFileNode = {
-  name: string;
-  type: 'file' | 'directory';
-  path?: string;
-  children?: ProjectFileNode[];
-};
+import type { FileIndex, Project } from '@/shared/types';
 
 export type MentionableFile = {
   name: string;
@@ -25,27 +18,12 @@ type UseFileMentionsOptions = {
   textareaRef: RefObject<HTMLTextAreaElement>;
 };
 
-const flattenFileTree = (files: ProjectFileNode[], basePath = ''): MentionableFile[] => {
-  let flattened: MentionableFile[] = [];
-
-  files.forEach((file) => {
-    const fullPath = basePath ? `${basePath}/${file.name}` : file.name;
-    if (file.type === 'directory' && file.children) {
-      flattened = flattened.concat(flattenFileTree(file.children, fullPath));
-      return;
-    }
-
-    if (file.type === 'file') {
-      flattened.push({
-        name: file.name,
-        path: fullPath,
-        relativePath: file.path,
-      });
-    }
-  });
-
-  return flattened;
-};
+// Mentions insert the project-relative path; `relativePath` keeps the absolute
+// one (the name predates the file index and is kept for existing callers).
+const toMentionableFiles = (index: Partial<FileIndex> | null): MentionableFile[] =>
+  Array.isArray(index?.files)
+    ? index.files.map((file) => ({ name: file.name, path: file.relativePath, relativePath: file.path }))
+    : [];
 
 // True when both flattened lists hold the same files in the same order.
 const haveSameFiles = (left: MentionableFile[], right: MentionableFile[]) =>
@@ -75,18 +53,18 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
     try {
       // File list is keyed by DB projectId now; the backend resolves it to
       // the project's path before reading.
-      const response = await api.getFiles(targetProjectId, {
+      const response = await api.getFileIndex(targetProjectId, {
         signal: abortController.signal,
       });
       if (!response.ok) {
         return;
       }
 
-      const files = (await response.json()) as ProjectFileNode[];
+      const index = (await response.json()) as Partial<FileIndex> | null;
       if (abortController.signal.aborted) {
         return;
       }
-      const nextFileList = flattenFileTree(files);
+      const nextFileList = toMentionableFiles(index);
       // Keeping the same array when nothing changed stops the filter effect
       // below from re-running and resetting the highlighted row.
       setFileList((previousFileList) =>

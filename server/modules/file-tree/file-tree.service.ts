@@ -4,6 +4,7 @@ import ignore from 'ignore';
 
 import type {
   FileTreeDirectoryEntry,
+  FileTreeFileIndex,
   FileTreeNode,
   FileTreeServiceDependencies,
   FileTreeServices,
@@ -20,13 +21,33 @@ const HARD_EXCLUDED_DIRECTORY_NAMES = new Set([
   'node_modules', '.git', '.svn', '.hg',
 ]);
 
-const IGNORED_DIRECTORY_NAMES = new Set([
-  ...HARD_EXCLUDED_DIRECTORY_NAMES,
+// Build output, caches and dependency folders hidden by default. In a project they
+// apply on top of its .gitignore (a root .gitignore used to replace them, so an
+// unlisted build/ flooded the tree); a project's own `!dist/` line shows one again.
+const BUILT_IN_IGNORED_DIRECTORY_NAMES = [
   'dist', 'build', '.next', '.nuxt', '.cache', '.parcel-cache',
   '__pycache__', '.pytest_cache', '.mypy_cache', '.tox', 'venv', '.venv',
   'target', 'vendor',
   '.gradle', '.idea', 'coverage', '.nyc_output',
+];
+
+const IGNORED_DIRECTORY_NAMES = new Set([
+  ...HARD_EXCLUDED_DIRECTORY_NAMES,
+  ...BUILT_IN_IGNORED_DIRECTORY_NAMES,
 ]);
+
+// One lazy listing returns at most this many entries of a directory.
+const DIRECTORY_LISTING_LIMIT = 2_000;
+// A subdirectory's entry count stops here; above it the client asks before expanding.
+const CHILD_COUNT_CAP = 1_000;
+// The flat file index (search, @-mentions, path lookups) stops at this many files,
+// or after visiting this many entries in total, and reports `truncated`.
+const FILE_INDEX_FILE_LIMIT = 20_000;
+const FILE_INDEX_ENTRY_BUDGET = 200_000;
+const FILE_INDEX_MAXIMUM_DEPTH = 20;
+// Bounds on the stored ignore lines, so a pasted file cannot bloat every request.
+const MAXIMUM_IGNORE_PATTERNS = 500;
+const MAXIMUM_IGNORE_PATTERN_LENGTH = 500;
 
 const COMMON_WORKSPACE_DIRECTORY_NAMES = [
   'Desktop',
@@ -157,19 +178,51 @@ function mapFileSystemError(
   throw error;
 }
 
-function createGitignoreEntryFilter(
+/**
+ * The project's visibility rules, in gitignore order so later lines win: the
+ * built-in directory names, then the root .gitignore, then the project's own
+ * lines stored by LinkCli. node_modules and VCS folders stay hidden regardless.
+ */
+function createProjectEntryFilter(
   projectRoot: string,
-  gitignoreContent: string,
+  gitignoreContent: string | null,
+  projectPatterns: string[],
 ): FileTreeEntryFilter {
-  const gitignore = ignore().add(gitignoreContent);
+  const rules = ignore().add(BUILT_IN_IGNORED_DIRECTORY_NAMES.map((name) => `${name}/`));
+  if (gitignoreContent) {
+    rules.add(gitignoreContent);
+  }
+  rules.add(projectPatterns);
 
   return (entryPath, isDirectory) => {
     if (!includeEntryByHardExclusions(entryPath, isDirectory)) return false;
 
     const relativePath = path.relative(projectRoot, entryPath).split(path.sep).join('/');
-    const matchPath = isDirectory ? `${relativePath}/` : relativePath;
-    return !gitignore.ignores(matchPath);
+    if (!relativePath || relativePath.startsWith('..')) return true;
+    return !rules.ignores(isDirectory ? `${relativePath}/` : relativePath);
   };
+}
+
+/** Trims, drops blanks and duplicates, and bounds the stored ignore lines. */
+function normalizeIgnorePatterns(patterns: unknown[]): string[] {
+  const unique = new Set<string>();
+  for (const pattern of patterns) {
+    if (typeof pattern !== 'string') continue;
+    const line = pattern.trim();
+    if (!line || line.length > MAXIMUM_IGNORE_PATTERN_LENGTH) continue;
+    unique.add(line);
+    if (unique.size >= MAXIMUM_IGNORE_PATTERNS) break;
+  }
+  return [...unique];
+}
+
+function sortTreeNodes(nodes: FileTreeNode[]): FileTreeNode[] {
+  return nodes.sort((left, right) => {
+    if (left.type !== right.type) {
+      return left.type === 'directory' ? -1 : 1;
+    }
+    return left.name.localeCompare(right.name);
+  });
 }
 
 /**
@@ -245,6 +298,53 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     return visibleEntries;
   }
 
+  /** One entry's tree node with its lstat metadata; metadata failures leave defaults. */
+  async function describeEntry(directoryPath: string, entry: FileTreeDirectoryEntry): Promise<FileTreeNode> {
+    const itemPath = path.join(directoryPath, entry.name);
+    const item: FileTreeNode = {
+      name: entry.name,
+      path: itemPath,
+      type: entry.isDirectory() ? 'directory' : 'file',
+      size: 0,
+      modified: null,
+      permissions: '000',
+      permissionsRwx: '---------',
+    };
+
+    try {
+      await acquire();
+      try {
+        const stats = await fileSystem.lstat(itemPath);
+        const ownerPermissions = (stats.mode >> 6) & 7;
+        const groupPermissions = (stats.mode >> 3) & 7;
+        const otherPermissions = stats.mode & 7;
+
+        item.size = stats.size;
+        item.modified = stats.mtime.toISOString();
+        item.permissions = `${ownerPermissions}${groupPermissions}${otherPermissions}`;
+        item.permissionsRwx = permissionBitsToRwx(ownerPermissions)
+          + permissionBitsToRwx(groupPermissions)
+          + permissionBitsToRwx(otherPermissions);
+        if (stats.isSymbolicLink()) {
+          item.isSymlink = true;
+        }
+      } finally {
+        release();
+      }
+    } catch {
+      // Metadata failures should not hide an otherwise readable tree entry.
+    }
+
+    return item;
+  }
+
+  // Pseudo-filesystems and other system-critical directories (e.g. /proc, /sys)
+  // are never valid project roots, and /proc in particular holds thousands of
+  // virtual entries that make traversal from a broad root pathologically slow.
+  function isForbiddenSystemDirectory(directoryPath: string): boolean {
+    return FORBIDDEN_WORKSPACE_PATHS.includes(normalizeProjectPath(directoryPath));
+  }
+
   async function buildFileTree(
     directoryPath: string,
     maximumDepth: number,
@@ -255,66 +355,81 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     const visibleEntries = await collectVisibleEntries(directoryPath, includeEntry, remainingEntries);
 
     const items = await Promise.all(visibleEntries.map(async (entry): Promise<FileTreeNode> => {
-      const itemPath = path.join(directoryPath, entry.name);
-      const item: FileTreeNode = {
-        name: entry.name,
-        path: itemPath,
-        type: entry.isDirectory() ? 'directory' : 'file',
-        size: 0,
-        modified: null,
-        permissions: '000',
-        permissionsRwx: '---------',
-      };
-
-      try {
-        await acquire();
-        try {
-          const stats = await fileSystem.lstat(itemPath);
-          const ownerPermissions = (stats.mode >> 6) & 7;
-          const groupPermissions = (stats.mode >> 3) & 7;
-          const otherPermissions = stats.mode & 7;
-
-          item.size = stats.size;
-          item.modified = stats.mtime.toISOString();
-          item.permissions = `${ownerPermissions}${groupPermissions}${otherPermissions}`;
-          item.permissionsRwx = permissionBitsToRwx(ownerPermissions)
-            + permissionBitsToRwx(groupPermissions)
-            + permissionBitsToRwx(otherPermissions);
-          if (stats.isSymbolicLink()) {
-            item.isSymlink = true;
-          }
-        } finally {
-          release();
-        }
-      } catch {
-        // Metadata failures should not hide an otherwise readable tree entry.
-      }
-
-      // Skip recursing into pseudo-filesystems and other system-critical
-      // directories (e.g. /proc, /sys) — they're never valid project roots,
-      // and /proc in particular can contain thousands of virtual entries
-      // that make traversal from a broad root (e.g. "/") pathologically slow.
-      const isForbiddenSystemDir = FORBIDDEN_WORKSPACE_PATHS.includes(normalizeProjectPath(itemPath));
-
-      if (entry.isDirectory() && currentDepth < maximumDepth && !isForbiddenSystemDir) {
+      const item = await describeEntry(directoryPath, entry);
+      if (entry.isDirectory() && currentDepth < maximumDepth && !isForbiddenSystemDirectory(item.path)) {
         item.children = await buildFileTree(
-          itemPath,
+          item.path,
           maximumDepth,
           currentDepth + 1,
           includeEntry,
           remainingEntries,
         );
       }
-
       return item;
     }));
 
-    return items.sort((left, right) => {
-      if (left.type !== right.type) {
-        return left.type === 'directory' ? -1 : 1;
+    return sortTreeNodes(items);
+  }
+
+  /**
+   * Streams a directory's visible entries, stopping after `limit` of them.
+   * `truncated` reports that at least one more visible entry exists. Unreadable
+   * directories read as empty, like the recursive walk.
+   */
+  async function readVisibleEntries(
+    directoryPath: string,
+    includeEntry: FileTreeEntryFilter,
+    limit: number,
+  ): Promise<{ entries: FileTreeDirectoryEntry[]; truncated: boolean }> {
+    const entries: FileTreeDirectoryEntry[] = [];
+    let truncated = false;
+
+    await acquire();
+    try {
+      for await (const entry of fileSystem.openDirectory(directoryPath)) {
+        if (!includeEntry(path.join(directoryPath, entry.name), entry.isDirectory())) {
+          continue;
+        }
+        if (entries.length >= limit) {
+          // Leaving the loop closes the directory handle without reading the rest.
+          truncated = true;
+          break;
+        }
+        entries.push(entry);
       }
-      return left.name.localeCompare(right.name);
-    });
+    } catch (error) {
+      const errorCode = readErrorCode(error);
+      if (errorCode !== 'EACCES' && errorCode !== 'EPERM' && errorCode !== 'ENOENT') {
+        dependencies.logger.error(`Error reading directory "${directoryPath}"`, error);
+      }
+    } finally {
+      release();
+    }
+
+    return { entries, truncated };
+  }
+
+  /** The project's visibility rules: built-ins, the root .gitignore and the stored lines. */
+  async function loadProjectEntryFilter(projectId: string, projectRoot: string): Promise<FileTreeEntryFilter> {
+    let gitignoreContent: string | null = null;
+    try {
+      gitignoreContent = await fileSystem.readTextFile(path.join(projectRoot, '.gitignore'));
+    } catch (error) {
+      if (readErrorCode(error) !== 'ENOENT') {
+        dependencies.logger.error(`Error reading .gitignore in "${projectRoot}"`, error);
+      }
+    }
+    return createProjectEntryFilter(projectRoot, gitignoreContent, dependencies.ignoreStore.getPatterns(projectId));
+  }
+
+  async function resolveExistingProjectRoot(projectId: string): Promise<string> {
+    const projectRoot = await resolveProjectRoot(projectId);
+    try {
+      await fileSystem.access(projectRoot);
+    } catch {
+      throw createFileTreeError(`Project path not found: ${projectRoot}`, 404, 'PROJECT_PATH_NOT_FOUND');
+    }
+    return projectRoot;
   }
 
   /**
@@ -507,27 +622,98 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
       return { success: true, path: resolvedPath, message: 'File saved successfully' };
     },
 
-    async listProjectFiles(projectId, options) {
-      const projectRoot = await resolveProjectRoot(projectId);
+    async listDirectory(projectId, directoryPath) {
+      const projectRoot = await resolveExistingProjectRoot(projectId);
+      const requestedPath = directoryPath ? path.resolve(projectRoot, directoryPath) : path.resolve(projectRoot);
+      // The root itself is allowed; anything else must lie under it.
+      const targetPath = requestedPath === path.resolve(projectRoot)
+        ? requestedPath
+        : resolvePathInsideProject(projectRoot, requestedPath);
+
       try {
-        await fileSystem.access(projectRoot);
-      } catch {
-        throw createFileTreeError(`Project path not found: ${projectRoot}`, 404, 'PROJECT_PATH_NOT_FOUND');
+        const stats = await fileSystem.stat(targetPath);
+        if (!stats.isDirectory()) {
+          throw createFileTreeError('Path is not a directory', 400, 'NOT_A_DIRECTORY');
+        }
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        throw createFileTreeError('Directory not found', 404, 'DIRECTORY_NOT_FOUND');
       }
 
-      let includeEntry: FileTreeEntryFilter | undefined;
-      if (options?.respectGitignore) {
-        try {
-          const gitignoreContent = await fileSystem.readTextFile(path.join(projectRoot, '.gitignore'));
-          includeEntry = createGitignoreEntryFilter(projectRoot, gitignoreContent);
-        } catch (error) {
-          if (readErrorCode(error) !== 'ENOENT') {
-            dependencies.logger.error(`Error reading .gitignore in "${projectRoot}"`, error);
+      const includeEntry = await loadProjectEntryFilter(projectId, projectRoot);
+      const { entries, truncated } = await readVisibleEntries(targetPath, includeEntry, DIRECTORY_LISTING_LIMIT);
+      const nodes = await Promise.all(entries.map(async (entry) => {
+        const node = await describeEntry(targetPath, entry);
+        if (node.type === 'directory' && !isForbiddenSystemDirectory(node.path)) {
+          // Counted up to the cap only, so a huge directory is never read in full here.
+          const children = await readVisibleEntries(node.path, includeEntry, CHILD_COUNT_CAP);
+          node.childCount = children.entries.length;
+          if (children.truncated) {
+            node.childCountIsLowerBound = true;
           }
         }
+        return node;
+      }));
+
+      return { path: targetPath, entries: sortTreeNodes(nodes), truncated };
+    },
+
+    async listFileIndex(projectId) {
+      const projectRoot = await resolveExistingProjectRoot(projectId);
+      const includeEntry = await loadProjectEntryFilter(projectId, projectRoot);
+      const files: FileTreeFileIndex['files'] = [];
+      const indexRoot = path.resolve(projectRoot);
+      let remainingEntries = FILE_INDEX_ENTRY_BUDGET;
+      let truncated = false;
+
+      // Breadth-first, so a cut-off index still covers the shallow, most-used files.
+      let level = [indexRoot];
+      for (let depth = 0; level.length > 0 && !truncated; depth += 1) {
+        const nextLevel: string[] = [];
+        for (const directoryPath of level) {
+          const listing = await readVisibleEntries(directoryPath, includeEntry, remainingEntries);
+          remainingEntries -= listing.entries.length;
+          for (const entry of listing.entries) {
+            const entryPath = path.join(directoryPath, entry.name);
+            if (entry.isDirectory()) {
+              if (depth + 1 < FILE_INDEX_MAXIMUM_DEPTH && !isForbiddenSystemDirectory(entryPath)) {
+                nextLevel.push(entryPath);
+              }
+            } else {
+              files.push({
+                path: entryPath,
+                name: entry.name,
+                relativePath: path.relative(indexRoot, entryPath).split(path.sep).join('/'),
+              });
+            }
+          }
+          if (listing.truncated || remainingEntries <= 0 || files.length >= FILE_INDEX_FILE_LIMIT) {
+            truncated = true;
+            break;
+          }
+        }
+        level = nextLevel;
       }
 
-      return buildFileTree(projectRoot, 10, 0, includeEntry);
+      files.sort((left, right) => left.path.localeCompare(right.path));
+      return { files: files.slice(0, FILE_INDEX_FILE_LIMIT), truncated };
+    },
+
+    async getIgnoreSettings(projectId) {
+      await resolveProjectRoot(projectId);
+      return {
+        patterns: dependencies.ignoreStore.getPatterns(projectId),
+        builtIn: [...BUILT_IN_IGNORED_DIRECTORY_NAMES],
+      };
+    },
+
+    async setIgnorePatterns(projectId, patterns) {
+      await resolveProjectRoot(projectId);
+      dependencies.ignoreStore.setPatterns(projectId, normalizeIgnorePatterns(patterns));
+      return {
+        patterns: dependencies.ignoreStore.getPatterns(projectId),
+        builtIn: [...BUILT_IN_IGNORED_DIRECTORY_NAMES],
+      };
     },
 
     async createEntry(input) {

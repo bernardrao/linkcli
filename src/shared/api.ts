@@ -319,8 +319,16 @@ export const api = {
     get(fileContentPath(projectId, filePath), options),
   saveFile: (projectId: string, filePath: string, content: string) =>
     put(`/api/file-tree/projects/${projectId}/file`, { filePath, content }),
-  getFiles: (projectId: string, options: ApiRequestOptions = {}) =>
-    get(`/api/file-tree/projects/${projectId}/files${query({ respectGitignore: true })}`, options),
+  // One directory level of the tree (root when `directoryPath` is empty); returns a FileTreeDirectoryListing.
+  listDirectory: (projectId: string, directoryPath: string | null = null, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${projectId}/files${query({ path: directoryPath || undefined })}`, options),
+  // Flat, bounded list of the project's files (FileIndex) for search, @-mentions and path lookups.
+  getFileIndex: (projectId: string, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${projectId}/files/index`, options),
+  getFileTreeIgnore: (projectId: string) =>
+    get(`/api/file-tree/projects/${projectId}/ignore`),
+  setFileTreeIgnore: (projectId: string, patterns: string[]) =>
+    put(`/api/file-tree/projects/${projectId}/ignore`, { patterns }),
 
   // File operations
   createFile: (

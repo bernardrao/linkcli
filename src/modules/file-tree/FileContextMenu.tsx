@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, FileText, FolderPlus, Pencil, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { Copy, Download, EyeOff, FileText, FolderPlus, Pencil, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 
@@ -56,6 +56,7 @@ export default function FileContextMenu({
   onRefresh,
   onCopyPath,
   onDownload,
+  onIgnore,
   isLoading = false,
   className = '',
 }: {
@@ -69,6 +70,8 @@ export default function FileContextMenu({
   onRefresh?: () => void;
   onCopyPath?: (item: FileContextItem) => void;
   onDownload?: (item: FileContextItem) => void;
+  // Adds a project ignore rule for the item; omitted where hiding is not offered.
+  onIgnore?: (item: FileContextItem) => void;
   isLoading?: boolean;
   className?: string;
 }) {
@@ -123,6 +126,13 @@ export default function FileContextMenu({
           label: t('fileTree.context.download', 'Download'),
           onSelect: () => onDownload?.(item),
         },
+        ...(onIgnore ? [{
+          key: 'ignore',
+          icon: EyeOff,
+          label: t('fileTree.context.ignore', 'Hide from file tree'),
+          onSelect: () => onIgnore(item),
+          showDividerBefore: true,
+        }] : []),
       ];
     }
 
@@ -173,6 +183,13 @@ export default function FileContextMenu({
           label: t('fileTree.context.download', 'Download'),
           onSelect: () => onDownload?.(item),
         },
+        ...(onIgnore ? [{
+          key: 'ignore',
+          icon: EyeOff,
+          label: t('fileTree.context.ignore', 'Hide from file tree'),
+          onSelect: () => onIgnore(item),
+          showDividerBefore: true,
+        }] : []),
       ];
     }
 
@@ -203,7 +220,7 @@ export default function FileContextMenu({
         showDividerBefore: true,
       },
     ];
-  }, [item, onCopyPath, onDelete, onDownload, onNewFile, onNewFolder, onRefresh, onRename, onUpload, t]);
+  }, [item, onCopyPath, onDelete, onDownload, onIgnore, onNewFile, onNewFolder, onRefresh, onRename, onUpload, t]);
 
   useEffect(() => {
     if (!isMenuOpen) {

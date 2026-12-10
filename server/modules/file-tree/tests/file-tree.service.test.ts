@@ -11,6 +11,7 @@ import { createFileTreeService } from '@/modules/file-tree/file-tree.service.js'
 import type {
   FileTreeDirectoryEntry,
   FileTreeFileSystem,
+  FileTreeIgnoreStore,
   FileTreeServiceDependencies,
   FileTreeServices,
   FileTreeStats,
@@ -75,9 +76,20 @@ function createFakeFileSystem(
   };
 }
 
+function createMemoryIgnoreStore(initial: string[] = []): FileTreeIgnoreStore {
+  let patterns = [...initial];
+  return {
+    getPatterns: () => [...patterns],
+    setPatterns: (_projectId, next) => {
+      patterns = [...next];
+    },
+  };
+}
+
 function createDependencies(
   fileSystem: FileTreeFileSystem,
   projectRoot: string,
+  ignoreStore: FileTreeIgnoreStore = createMemoryIgnoreStore(),
 ): FileTreeServiceDependencies {
   return {
     fileSystem,
@@ -89,24 +101,29 @@ function createDependencies(
       validatePath: async (candidatePath) => ({ valid: true, resolvedPath: candidatePath }),
       resolveReadOnlyRootPath: async () => null,
     },
+    ignoreStore,
     resolveMimeType: () => 'text/plain',
     fileSystemConcurrency: 4,
     logger: { error: () => undefined },
   };
 }
 
-test('listProjectFiles applies gitignore alongside hard directory exclusions', async () => {
+const missingFile = async (): Promise<never> => {
+  throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+};
+
+test('listDirectory lists one level, with built-ins hidden on top of .gitignore and child counts', async () => {
   const projectRoot = path.resolve('file-tree-test-project');
   const documentationDirectory = path.join(projectRoot, 'docs');
-  const buildDocumentationDirectory = path.join(documentationDirectory, 'build');
-  const gitDirectory = path.join(projectRoot, '.git');
-  const nodeModulesDirectory = path.join(projectRoot, 'node_modules');
   const sourceDirectory = path.join(projectRoot, 'src');
+  const directories = new Set([documentationDirectory, sourceDirectory]);
   const readDirectories: string[] = [];
   const fileSystem = createFakeFileSystem({
     access: async () => undefined,
+    stat: async (candidatePath) => createStats(candidatePath === projectRoot || directories.has(candidatePath), 0o755),
     readTextFile: async (filePath) => {
       assert.equal(filePath, path.join(projectRoot, '.gitignore'));
+      // Lists nothing about build output: the built-in names still apply.
       return '*.log';
     },
     openDirectory: createDirectoryReader((directoryPath) => {
@@ -115,220 +132,180 @@ test('listProjectFiles applies gitignore alongside hard directory exclusions', a
         return [
           createDirectoryEntry('.git', true),
           createDirectoryEntry('node_modules', true),
+          createDirectoryEntry('build', true),
+          createDirectoryEntry('debug.log', false),
           createDirectoryEntry('README.md', false),
           createDirectoryEntry('docs', true),
           createDirectoryEntry('src', true),
         ];
       }
       if (directoryPath === documentationDirectory) {
-        return [createDirectoryEntry('build', true)];
-      }
-      if (directoryPath === buildDocumentationDirectory) {
-        return [createDirectoryEntry('foo.md', false)];
+        return [createDirectoryEntry('dist', true), createDirectoryEntry('guide.md', false)];
       }
       if (directoryPath === sourceDirectory) {
-        return [createDirectoryEntry('index.ts', false)];
+        return [createDirectoryEntry('index.ts', false), createDirectoryEntry('util.ts', false)];
       }
       return [];
     }),
-    lstat: async (candidatePath) => createStats(
-      candidatePath === documentationDirectory
-        || candidatePath === buildDocumentationDirectory
-        || candidatePath === sourceDirectory
-        || candidatePath === gitDirectory
-        || candidatePath === nodeModulesDirectory,
-      0o754,
-    ),
+    lstat: async (candidatePath) => createStats(directories.has(candidatePath), 0o754),
   });
   const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
 
-  const tree = await service.listProjectFiles('project-1', { respectGitignore: true });
+  const listing = await service.listDirectory('project-1', null);
 
-  assert.deepEqual(tree.map((entry) => entry.name), ['docs', 'src', 'README.md']);
-  const documentationEntry = tree[0];
-  assert.deepEqual(documentationEntry?.children?.map((entry) => entry.name), ['build']);
-  assert.deepEqual(documentationEntry?.children?.[0]?.children?.map((entry) => entry.name), ['foo.md']);
-  const sourceEntry = tree[1];
-  assert.ok(sourceEntry);
-  assert.equal(sourceEntry.type, 'directory');
-  assert.equal(sourceEntry.permissions, '754');
-  assert.equal(sourceEntry.permissionsRwx, 'rwxr-xr--');
-  assert.deepEqual(sourceEntry.children?.map((entry) => entry.name), ['index.ts']);
-  assert.equal(readDirectories.includes(gitDirectory), false);
-  assert.equal(readDirectories.includes(nodeModulesDirectory), false);
+  assert.equal(listing.path, projectRoot);
+  assert.equal(listing.truncated, false);
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['docs', 'src', 'README.md']);
+  assert.equal(listing.entries[0]?.childCount, 1);
+  assert.equal(listing.entries[1]?.childCount, 2);
+  assert.equal(listing.entries[1]?.permissionsRwx, 'rwxr-xr--');
+  assert.equal(listing.entries[1]?.children, undefined);
+  // Only the listed level and its direct subdirectories (for counting) are opened.
+  assert.deepEqual(readDirectories.sort(), [projectRoot, documentationDirectory, sourceDirectory].sort());
 });
 
-test('listProjectFiles excludes gitignored entries only when requested', async () => {
-  const projectRoot = path.resolve('file-tree-test-project');
-  const cacheDirectory = path.join(projectRoot, 'cache');
-  const sourceDirectory = path.join(projectRoot, 'src');
-  const readDirectories: string[] = [];
-  const fileSystem = createFakeFileSystem({
-    access: async () => undefined,
-    readTextFile: async (filePath) => {
-      assert.equal(filePath, path.join(projectRoot, '.gitignore'));
-      return ['*.log', '!keep.log', 'cache/', 'src/generated.ts'].join('\n');
-    },
-    openDirectory: createDirectoryReader((directoryPath) => {
-      readDirectories.push(directoryPath);
-      if (directoryPath === projectRoot) {
-        return [
-          createDirectoryEntry('.gitignore', false),
-          createDirectoryEntry('cache', true),
-          createDirectoryEntry('ignored.log', false),
-          createDirectoryEntry('keep.log', false),
-          createDirectoryEntry('src', true),
-        ];
-      }
-      if (directoryPath === cacheDirectory) {
-        return [createDirectoryEntry('cached.txt', false)];
-      }
-      if (directoryPath === sourceDirectory) {
-        return [
-          createDirectoryEntry('generated.ts', false),
-          createDirectoryEntry('index.ts', false),
-        ];
-      }
-      return [];
-    }),
-    lstat: async (candidatePath) => createStats(
-      candidatePath === cacheDirectory || candidatePath === sourceDirectory,
-      0o644,
-    ),
-  });
-  const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
-
-  const tree = await service.listProjectFiles('project-1', { respectGitignore: true });
-
-  assert.deepEqual(tree.map((entry) => entry.name), ['src', '.gitignore', 'keep.log']);
-  assert.deepEqual(tree[0]?.children?.map((entry) => entry.name), ['index.ts']);
-  assert.equal(readDirectories.includes(cacheDirectory), false);
-});
-
-test('listProjectFiles falls back to conventional directory names when no gitignore exists', async () => {
-  const projectRoot = path.resolve('file-tree-test-project');
-  const documentationDirectory = path.join(projectRoot, 'docs');
-  const buildDocumentationDirectory = path.join(documentationDirectory, 'build');
-  const nodeModulesDirectory = path.join(projectRoot, 'node_modules');
-  const readDirectories: string[] = [];
-  const fileSystem = createFakeFileSystem({
-    access: async () => undefined,
-    readTextFile: async () => {
-      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-    },
-    openDirectory: createDirectoryReader((directoryPath) => {
-      readDirectories.push(directoryPath);
-      if (directoryPath === projectRoot) {
-        return [
-          createDirectoryEntry('debug.log', false),
-          createDirectoryEntry('docs', true),
-          createDirectoryEntry('node_modules', true),
-        ];
-      }
-      if (directoryPath === documentationDirectory) {
-        return [
-          createDirectoryEntry('build', true),
-          createDirectoryEntry('guide.md', false),
-        ];
-      }
-      if (directoryPath === buildDocumentationDirectory) {
-        return [createDirectoryEntry('generated.md', false)];
-      }
-      return [];
-    }),
-    lstat: async (candidatePath) => createStats(candidatePath === documentationDirectory, 0o644),
-  });
-  const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
-
-  const tree = await service.listProjectFiles('project-1', { respectGitignore: true });
-
-  assert.deepEqual(tree.map((entry) => entry.name), ['docs', 'debug.log']);
-  assert.deepEqual(tree[0]?.children?.map((entry) => entry.name), ['guide.md']);
-  assert.equal(readDirectories.includes(nodeModulesDirectory), false);
-  assert.equal(readDirectories.includes(buildDocumentationDirectory), false);
-});
-
-test('listProjectFiles rejects a tree that exceeds the server entry limit', async () => {
+test('a project\'s stored lines hide paths and can show a built-in directory again', async () => {
   const projectRoot = path.resolve('file-tree-test-project');
   const fileSystem = createFakeFileSystem({
     access: async () => undefined,
+    stat: async () => createStats(true, 0o755),
+    readTextFile: missingFile,
     openDirectory: createDirectoryReader((directoryPath) => directoryPath === projectRoot
-      ? Array.from({ length: 10_001 }, (_, index) => createDirectoryEntry(`file-${index}.txt`, false))
+      ? [
+          createDirectoryEntry('dist', true),
+          createDirectoryEntry('out', true),
+          createDirectoryEntry('target', true),
+          createDirectoryEntry('notes.md', false),
+        ]
+      : []),
+    lstat: async (candidatePath) => createStats(candidatePath !== path.join(projectRoot, 'notes.md'), 0o755),
+  });
+  const ignoreStore = createMemoryIgnoreStore(['/out/', '!dist/']);
+  const service = createFileTreeService(createDependencies(fileSystem, projectRoot, ignoreStore));
+
+  const listing = await service.listDirectory('project-1', null);
+
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['dist', 'notes.md']);
+});
+
+test('listDirectory lists a subdirectory and refuses paths outside the project', async () => {
+  const projectRoot = path.resolve('file-tree-test-project');
+  const sourceDirectory = path.join(projectRoot, 'src');
+  const fileSystem = createFakeFileSystem({
+    access: async () => undefined,
+    stat: async (candidatePath) => createStats(candidatePath !== path.join(sourceDirectory, 'index.ts'), 0o755),
+    readTextFile: missingFile,
+    openDirectory: createDirectoryReader((directoryPath) => directoryPath === sourceDirectory
+      ? [createDirectoryEntry('index.ts', false)]
       : []),
     lstat: async () => createStats(false, 0o644),
   });
   const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
 
+  const listing = await service.listDirectory('project-1', sourceDirectory);
+  assert.deepEqual(listing.entries.map((entry) => entry.name), ['index.ts']);
+
   await assert.rejects(
-    service.listProjectFiles('project-1'),
-    (error: unknown) => error instanceof AppError
-      && error.code === 'FILE_TREE_TOO_LARGE'
-      && error.statusCode === 413,
+    service.listDirectory('project-1', path.join(projectRoot, '..', 'elsewhere')),
+    (error: unknown) => error instanceof AppError && error.code === 'PATH_OUTSIDE_PROJECT',
+  );
+  await assert.rejects(
+    service.listDirectory('project-1', path.join(sourceDirectory, 'index.ts')),
+    (error: unknown) => error instanceof AppError && error.code === 'NOT_A_DIRECTORY',
   );
 });
 
-test('listProjectFiles abandons a directory stream as soon as the entry limit is passed', async () => {
+test('a huge subdirectory is counted only up to the cap, and a huge listing is truncated', async () => {
   const projectRoot = path.resolve('file-tree-test-project');
-  let streamedEntries = 0;
+  const hugeDirectory = path.join(projectRoot, 'huge');
+  let streamedFromHuge = 0;
   const fileSystem = createFakeFileSystem({
     access: async () => undefined,
-    // Endless on purpose: the walk has to stop consuming the stream itself
-    // instead of waiting for the directory listing to be materialized.
+    stat: async () => createStats(true, 0o755),
+    readTextFile: missingFile,
+    // Endless on purpose: counting and listing must stop consuming the stream.
     openDirectory: async function* (directoryPath) {
-      if (directoryPath !== projectRoot) {
+      if (directoryPath === projectRoot) {
+        yield createDirectoryEntry('huge', true);
         return;
       }
-      for (let index = 0; ; index += 1) {
-        streamedEntries += 1;
-        yield createDirectoryEntry(`file-${index}.txt`, false);
+      if (directoryPath === hugeDirectory) {
+        for (let index = 0; ; index += 1) {
+          streamedFromHuge += 1;
+          yield createDirectoryEntry(`file-${index}.txt`, false);
+        }
       }
     },
-    lstat: async () => createStats(false, 0o644),
+    lstat: async (candidatePath) => createStats(candidatePath === hugeDirectory, 0o644),
   });
   const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
 
-  await assert.rejects(
-    service.listProjectFiles('project-1'),
-    (error: unknown) => error instanceof AppError
-      && error.code === 'FILE_TREE_TOO_LARGE'
-      && error.statusCode === 413,
-  );
-  // The budget plus the single entry that proves it was exceeded.
-  assert.equal(streamedEntries, 10_001);
+  const root = await service.listDirectory('project-1', null);
+  assert.equal(root.entries[0]?.childCount, 1_000);
+  assert.equal(root.entries[0]?.childCountIsLowerBound, true);
+  assert.equal(streamedFromHuge, 1_001);
+
+  const huge = await service.listDirectory('project-1', hugeDirectory);
+  assert.equal(huge.entries.length, 2_000);
+  assert.equal(huge.truncated, true);
 });
 
-test('listProjectFiles shares the entry limit across nested directories', async () => {
+test('listFileIndex flattens the project with the same ignore rules and stops at its budget', async () => {
   const projectRoot = path.resolve('file-tree-test-project');
-  const firstDirectory = path.join(projectRoot, 'first');
-  const secondDirectory = path.join(projectRoot, 'second');
-  const directoryPaths = new Set([firstDirectory, secondDirectory]);
+  const sourceDirectory = path.join(projectRoot, 'src');
   const fileSystem = createFakeFileSystem({
     access: async () => undefined,
+    readTextFile: async () => 'secret.txt',
     openDirectory: createDirectoryReader((directoryPath) => {
       if (directoryPath === projectRoot) {
         return [
-          createDirectoryEntry('first', true),
-          createDirectoryEntry('second', true),
+          createDirectoryEntry('build', true),
+          createDirectoryEntry('secret.txt', false),
+          createDirectoryEntry('README.md', false),
+          createDirectoryEntry('src', true),
         ];
       }
-      if (directoryPaths.has(directoryPath)) {
-        return Array.from(
-          { length: 5_000 },
-          (_, index) => createDirectoryEntry(`${path.basename(directoryPath)}-${index}.txt`, false),
-        );
+      if (directoryPath === sourceDirectory) {
+        return [createDirectoryEntry('index.ts', false)];
       }
-      return [];
+      return [createDirectoryEntry('should-not-appear.js', false)];
     }),
-    lstat: async (candidatePath) => createStats(directoryPaths.has(candidatePath), 0o644),
   });
   const service = createFileTreeService(createDependencies(fileSystem, projectRoot));
 
-  await assert.rejects(
-    service.listProjectFiles('project-1'),
-    (error: unknown) => error instanceof AppError
-      && error.code === 'FILE_TREE_TOO_LARGE'
-      && error.statusCode === 413,
-  );
+  const index = await service.listFileIndex('project-1');
+  assert.deepEqual(index, {
+    files: [
+      { path: path.join(projectRoot, 'README.md'), name: 'README.md', relativePath: 'README.md' },
+      { path: path.join(sourceDirectory, 'index.ts'), name: 'index.ts', relativePath: 'src/index.ts' },
+    ],
+    truncated: false,
+  });
+
+  const endless = createFileTreeService(createDependencies(createFakeFileSystem({
+    access: async () => undefined,
+    readTextFile: missingFile,
+    openDirectory: async function* () {
+      for (let index = 0; ; index += 1) {
+        yield createDirectoryEntry(`file-${index}.txt`, false);
+      }
+    },
+  }), projectRoot));
+  const truncated = await endless.listFileIndex('project-1');
+  assert.equal(truncated.truncated, true);
+  assert.equal(truncated.files.length, 20_000);
+});
+
+test('setIgnorePatterns trims, drops blanks and duplicates, and reports the built-ins', async () => {
+  const projectRoot = path.resolve('file-tree-test-project');
+  const ignoreStore = createMemoryIgnoreStore();
+  const service = createFileTreeService(createDependencies(createFakeFileSystem(), projectRoot, ignoreStore));
+
+  const settings = await service.setIgnorePatterns('project-1', [' /out/ ', '', '/out/', 'logs/', 42 as unknown as string]);
+
+  assert.deepEqual(settings.patterns, ['/out/', 'logs/']);
+  assert.ok(settings.builtIn.includes('dist'));
+  assert.deepEqual(ignoreStore.getPatterns('project-1'), ['/out/', 'logs/']);
 });
 
 test('readTextFile rejects traversal before invoking the filesystem adapter', async () => {
@@ -427,6 +404,7 @@ function createRealFileSystemService(projectRoot: string, workspaceRoot = projec
       createReadStream: (filePath) => createReadStream(filePath),
     },
     projects: { getProjectPathById: async () => projectRoot },
+    ignoreStore: createMemoryIgnoreStore(),
     workspace: {
       rootPath: workspaceRoot,
       validatePath: (candidatePath) => validateWorkspacePath(candidatePath),

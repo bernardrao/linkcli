@@ -25,6 +25,8 @@ type FileTreeBodyProps = {
   onDownload?: (item: FileTreeNode) => void;
   onUpload?: (path: string) => void;
   onRefresh?: () => void;
+  // Hides the item from the tree through a project ignore rule.
+  onIgnore?: (item: FileTreeNode) => void;
   // Drag-and-drop upload targeting
   dropTarget?: string | null;
   onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
@@ -58,6 +60,7 @@ export default function FileTreeBody({
   onDownload,
   onUpload,
   onRefresh,
+  onIgnore,
   dropTarget,
   onItemDragOver,
   renamingItem,
@@ -107,6 +110,7 @@ export default function FileTreeBody({
           onDownload={onDownload}
           onUpload={onUpload}
           onRefresh={onRefresh}
+          onIgnore={onIgnore}
           dropTarget={dropTarget}
           onItemDragOver={onItemDragOver}
           renamingItem={renamingItem}

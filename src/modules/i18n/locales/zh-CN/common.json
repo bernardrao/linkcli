@@ -142,7 +142,8 @@
       "upload": "上传文件",
       "refresh": "刷新",
       "menuLabel": "文件上下文菜单",
-      "loading": "加载中..."
+      "loading": "加载中...",
+      "ignore": "在文件树中隐藏"
     },
     "uploadToFolder": "上传文件到“{{folder}}”",
     "dropToUploadTo": "将文件拖到此处，上传至“{{folder}}”",
@@ -173,7 +174,31 @@
       "copyFailed": "路径复制失败",
       "folderDownloaded": "文件夹已打包为 ZIP 并下载"
     },
-    "uploadFiles": "上传文件（每个文件不超过 {{size}}）"
+    "uploadFiles": "上传文件（每个文件不超过 {{size}}）",
+    "loadingFolder": "加载中…",
+    "folderTruncated": "仅显示此目录中的 {{count}} 项。可通过搜索查找其余文件，或隐藏此目录。",
+    "largeFolder": {
+      "badgeTitle": "超过 {{count}} 项",
+      "title": "目录文件过多",
+      "message": "此目录包含超过 {{count}} 项，通常是编译产物或依赖。仍要展开，还是在文件树中隐藏它？",
+      "hide": "隐藏此目录",
+      "open": "仍要展开"
+    },
+    "search": {
+      "loading": "搜索中…",
+      "tooManyResults": "匹配项过多，仅显示前面的部分，请细化搜索。",
+      "indexTruncated": "项目过大，无法完整搜索；隐藏编译或数据目录后可搜索其余部分。"
+    },
+    "ignore": {
+      "open": "隐藏的文件和目录",
+      "title": "隐藏的文件和目录",
+      "help": "每行一条规则，使用 .gitignore 语法，在项目 .gitignore 之上生效。\"/dist/\" 隐藏根目录下的 dist，\"*.log\" 隐藏所有日志文件，\"!build/\" 重新显示默认隐藏的目录。",
+      "builtIn": "默认隐藏：",
+      "save": "保存",
+      "added": "已在文件树中隐藏 \"{{name}}\"",
+      "loadFailed": "无法加载忽略规则",
+      "saveFailed": "无法保存忽略规则"
+    }
   },
   "projectWizard": {
     "title": "创建新项目",

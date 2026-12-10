@@ -1094,7 +1094,42 @@ export type FileTreeNode = {
   modified?: string;
   permissionsRwx?: string;
   children?: FileTreeNode[];
+  /** Directories: visible entries the server counted, up to its cap; `childCountIsLowerBound` marks a capped count. */
+  childCount?: number;
+  childCountIsLowerBound?: boolean;
+  /** Directories: the loaded `children` are only the first part of the directory. */
+  childrenTruncated?: boolean;
+  /** Directories: expanded, with their entries still on the way. */
+  isLoadingChildren?: boolean;
   [key: string]: unknown;
+};
+
+/** One directory level from the file-tree API; the tree loads a directory's entries when it is expanded. */
+export type FileTreeDirectoryListing = {
+  path: string;
+  entries: FileTreeNode[];
+  truncated: boolean;
+};
+
+/** One file in a project's flat file index, used by search, @-mentions and file-reference lookups. */
+export type FileIndexEntry = {
+  /** Absolute path, as the server built it. */
+  path: string;
+  name: string;
+  /** Path from the project root, always with `/` separators. */
+  relativePath: string;
+};
+
+/** A project's flat file index; `truncated` means the project had more files than the index holds. */
+export type FileIndex = {
+  files: FileIndexEntry[];
+  truncated: boolean;
+};
+
+/** A project's file-tree ignore rules: its own gitignore-style lines plus the built-in hidden directory names. */
+export type FileTreeIgnoreSettings = {
+  patterns: string[];
+  builtIn: string[];
 };
 
 /** The image the file tree asked to preview, carrying the path plus the DB `projectId` the image viewer needs to build its raw content URL. */

@@ -133,7 +133,32 @@
       "upload": "上傳檔案",
       "refresh": "重新整理",
       "menuLabel": "檔案右鍵選單",
-      "loading": "載入中..."
+      "loading": "載入中...",
+      "ignore": "在檔案樹中隱藏"
+    },
+    "loadingFolder": "載入中…",
+    "folderTruncated": "僅顯示此資料夾中的 {{count}} 項。可透過搜尋找到其餘檔案，或隱藏此資料夾。",
+    "largeFolder": {
+      "badgeTitle": "超過 {{count}} 項",
+      "title": "資料夾檔案過多",
+      "message": "此資料夾包含超過 {{count}} 項，通常是編譯產物或相依套件。仍要展開，還是在檔案樹中隱藏它？",
+      "hide": "隱藏此資料夾",
+      "open": "仍要展開"
+    },
+    "search": {
+      "loading": "搜尋中…",
+      "tooManyResults": "符合項目過多，僅顯示前面的部分，請縮小搜尋範圍。",
+      "indexTruncated": "專案過大，無法完整搜尋；隱藏編譯或資料資料夾後可搜尋其餘部分。"
+    },
+    "ignore": {
+      "open": "隱藏的檔案和資料夾",
+      "title": "隱藏的檔案和資料夾",
+      "help": "每行一條規則，使用 .gitignore 語法，在專案 .gitignore 之上生效。\"/dist/\" 隱藏根目錄下的 dist，\"*.log\" 隱藏所有記錄檔，\"!build/\" 重新顯示預設隱藏的資料夾。",
+      "builtIn": "預設隱藏：",
+      "save": "儲存",
+      "added": "已在檔案樹中隱藏「{{name}}」",
+      "loadFailed": "無法載入忽略規則",
+      "saveFailed": "無法儲存忽略規則"
     }
   },
   "projectWizard": {

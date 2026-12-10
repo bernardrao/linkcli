@@ -161,10 +161,31 @@ export function createFileTreeRouter(
     response.json(await services.saveTextFile(readProjectId(request), filePath, body.content));
   }, logger));
 
+  // One directory level; no `path` lists the project root.
   router.get('/projects/:projectId/files', createRouteHandler(async (request, response) => {
-    response.json(await services.listProjectFiles(readProjectId(request), {
-      respectGitignore: request.query.respectGitignore === 'true',
-    }));
+    const directoryPath = typeof request.query.path === 'string' && request.query.path.trim()
+      ? request.query.path
+      : null;
+    response.json(await services.listDirectory(readProjectId(request), directoryPath));
+  }, logger));
+
+  router.get('/projects/:projectId/files/index', createRouteHandler(async (request, response) => {
+    response.json(await services.listFileIndex(readProjectId(request)));
+  }, logger));
+
+  router.get('/projects/:projectId/ignore', createRouteHandler(async (request, response) => {
+    response.json(await services.getIgnoreSettings(readProjectId(request)));
+  }, logger));
+
+  router.put('/projects/:projectId/ignore', createRouteHandler(async (request, response) => {
+    const body = readBody(request);
+    if (!Array.isArray(body.patterns)) {
+      throw new AppError('patterns must be an array of strings', {
+        code: 'INVALID_IGNORE_PATTERNS',
+        statusCode: 400,
+      });
+    }
+    response.json(await services.setIgnorePatterns(readProjectId(request), body.patterns));
   }, logger));
 
   router.post('/projects/:projectId/files/create', createRouteHandler(async (request, response) => {

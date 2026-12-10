@@ -142,7 +142,8 @@
       "upload": "Upload Files",
       "refresh": "Refresh",
       "menuLabel": "File context menu",
-      "loading": "Loading..."
+      "loading": "Loading...",
+      "ignore": "Hide from file tree"
     },
     "uploadToFolder": "Upload files to \"{{folder}}\"",
     "dropToUploadTo": "Drop files to upload to \"{{folder}}\"",
@@ -173,7 +174,31 @@
       "copyFailed": "Failed to copy path",
       "folderDownloaded": "Folder downloaded as ZIP"
     },
-    "uploadFiles": "Upload files (max {{size}} each)"
+    "uploadFiles": "Upload files (max {{size}} each)",
+    "loadingFolder": "Loading…",
+    "folderTruncated": "Only {{count}} of this folder's entries are shown. Search to find the rest, or hide this folder.",
+    "largeFolder": {
+      "badgeTitle": "More than {{count}} entries",
+      "title": "Large folder",
+      "message": "This folder holds more than {{count}} entries, often build output or dependencies. Open it anyway, or hide it from the file tree?",
+      "hide": "Hide folder",
+      "open": "Open anyway"
+    },
+    "search": {
+      "loading": "Searching…",
+      "tooManyResults": "Too many matches; showing the first ones. Refine the search.",
+      "indexTruncated": "This project is too large to search completely; hide build or data folders to search the rest."
+    },
+    "ignore": {
+      "open": "Hidden files and folders",
+      "title": "Hidden files and folders",
+      "help": "One rule per line, in .gitignore syntax, applied on top of the project .gitignore. \"/dist/\" hides the top-level dist folder, \"*.log\" every log file, and \"!build/\" shows a folder hidden by default.",
+      "builtIn": "Hidden by default:",
+      "save": "Save",
+      "added": "Hidden \"{{name}}\" from the file tree",
+      "loadFailed": "Could not load the ignore rules",
+      "saveFailed": "Could not save the ignore rules"
+    }
   },
   "projectWizard": {
     "title": "Create New Project",

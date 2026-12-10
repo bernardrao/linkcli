@@ -1,23 +1,25 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, X, Loader2, Folder, Upload } from 'lucide-react';
+import { AlertTriangle, Check, X, Loader2, Folder, FolderOpen, Upload } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { ICON_SIZE_CLASS, getFileIconData } from '@/modules/file-tree/utils/fileIcons';
 import { useExpandedDirectories } from '@/modules/file-tree/hooks/useExpandedDirectories';
 import { useFileTreeData } from '@/modules/file-tree/hooks/useFileTreeData';
+import { useFileTreeIgnore } from '@/modules/file-tree/hooks/useFileTreeIgnore';
 import { useFileTreeOperations } from '@/modules/file-tree/hooks/useFileTreeOperations';
 import { useFileTreeSearch } from '@/modules/file-tree/hooks/useFileTreeSearch';
 import { useFileTreeViewMode } from '@/modules/file-tree/hooks/useFileTreeViewMode';
 import { useFileTreeUpload } from '@/modules/file-tree/hooks/useFileTreeUpload';
 import type { DirectoryRevealRequest, FileTreeImageSelection, FileTreeNode,Project } from '@/shared/types';
 import { formatFileSize, formatRelativeTime, isImageFile } from '@/modules/file-tree/utils/fileTreeUtils';
-import { directoryRevealPaths } from '@/modules/file-tree/utils/revealDirectory';
+import { directoryRevealProgress } from '@/modules/file-tree/utils/revealDirectory';
 import { ScrollArea, Input } from '@/shared/ui';
 import FileTreeBody from '@/modules/file-tree/FileTreeBody';
 import FileTreeDetailedColumns from '@/modules/file-tree/FileTreeDetailedColumns';
 import FileTreeHeader from '@/modules/file-tree/FileTreeHeader';
+import FileTreeIgnoreDialog from '@/modules/file-tree/FileTreeIgnoreDialog';
 import FileTreeLoadingState from '@/modules/file-tree/FileTreeLoadingState';
 import FileTreeUploadProgress from '@/modules/file-tree/FileTreeUploadProgress';
 import ImageViewer from '@/modules/file-tree/ImageViewer';
@@ -52,33 +54,38 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
     }
   }, [toast]);
 
-  const { files, loading, error, refreshFiles } = useFileTreeData(selectedProject);
   const { viewMode, changeViewMode } = useFileTreeViewMode();
   const { expandedDirs, toggleDirectory, expandDirectories, collapseAll } = useExpandedDirectories();
-  const { searchQuery, setSearchQuery, filteredFiles } = useFileTreeSearch({
-    files,
-    expandDirectories,
-  });
+  const { files, loading, error, refreshFiles, version } = useFileTreeData(selectedProject, expandedDirs);
+  const search = useFileTreeSearch({ projectId: selectedProject?.projectId, indexVersion: version });
+  const { searchQuery, setSearchQuery, isSearching, toggleSearchDirectory } = search;
+  // While searching, the tree shows index matches with their own open folders.
+  const visibleFiles = isSearching ? search.searchResults : files;
+  const visibleExpandedDirs = isSearching ? search.searchExpandedDirs : expandedDirs;
+  const ignore = useFileTreeIgnore({ selectedProject, onChanged: refreshFiles, showToast });
+  // A folder past the server's count cap that the user asked to open; confirmed before loading.
+  const [largeFolderPrompt, setLargeFolderPrompt] = useState<FileTreeNode | null>(null);
 
   // The reveal request already served, so a later tree refresh does not fold
   // the folders open again over a collapse the user has since made.
   const revealedRef = useRef<DirectoryRevealRequest | null>(null);
 
   // Expand every ancestor between the project root and the requested folder.
-  // A request that arrives before the tree finds nothing to expand and is
-  // retried when `files` lands.
+  // Folders load as they open, so a deep reference is revealed one level per
+  // load; the request counts as served once nothing more can open.
   useEffect(() => {
     const projectRoot = selectedProject?.path || selectedProject?.fullPath;
     if (!revealDirectory || !projectRoot || revealedRef.current === revealDirectory) {
       return;
     }
-    const paths = directoryRevealPaths(files, projectRoot, revealDirectory.path);
-    if (paths.length === 0) {
-      return;
+    const { paths, complete } = directoryRevealProgress(files, projectRoot, revealDirectory.path);
+    if (complete) {
+      revealedRef.current = revealDirectory;
     }
-    revealedRef.current = revealDirectory;
-    expandDirectories(paths);
-  }, [revealDirectory, selectedProject?.path, selectedProject?.fullPath, expandDirectories, files]);
+    if (paths.some((path) => !expandedDirs.has(path))) {
+      expandDirectories(paths);
+    }
+  }, [revealDirectory, selectedProject?.path, selectedProject?.fullPath, expandDirectories, expandedDirs, files]);
 
   // File operations
   const operations = useFileTreeOperations({
@@ -143,7 +150,13 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
   const handleItemClick = useCallback(
     (item: FileTreeNode) => {
       if (item.type === 'directory') {
-        toggleDirectory(item.path);
+        if (isSearching) {
+          toggleSearchDirectory(item.path);
+        } else if (item.childCountIsLowerBound && !expandedDirs.has(item.path) && !item.children) {
+          setLargeFolderPrompt(item);
+        } else {
+          toggleDirectory(item.path);
+        }
         return;
       }
 
@@ -161,7 +174,7 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
 
       onFileOpen?.(item.path);
     },
-    [onFileOpen, selectedProject, toggleDirectory],
+    [onFileOpen, selectedProject, toggleDirectory, isSearching, toggleSearchDirectory, expandedDirs],
   );
 
   const formatRelativeTimeLabel = useCallback(
@@ -169,7 +182,8 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
     [t],
   );
 
-  if (loading) {
+  // A refresh keeps the current tree on screen; only a first load shows the placeholder.
+  if (loading && files.length === 0) {
     return <FileTreeLoadingState />;
   }
 
@@ -219,6 +233,7 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
         onNewFolder={() => operations.handleStartCreate('', 'directory')}
         onRefresh={refreshFiles}
         onCollapseAll={collapseAll}
+        onEditIgnoreRules={selectedProject ? ignore.openDialog : undefined}
         loading={loading}
         operationLoading={operationLoading}
         isUploading={upload.uploadProgress?.status === 'uploading'}
@@ -227,7 +242,22 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
 
       <FileTreeUploadProgress upload={upload.uploadProgress} />
 
-      {viewMode === 'detailed' && filteredFiles.length > 0 && <FileTreeDetailedColumns />}
+      {viewMode === 'detailed' && visibleFiles.length > 0 && <FileTreeDetailedColumns />}
+
+      {isSearching && (search.searchLoading || search.indexTruncated || search.resultsTruncated) && (
+        <div className="flex items-center gap-1.5 border-b border-border px-3 py-1 text-xs text-muted-foreground">
+          {search.searchLoading ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t('fileTree.search.loading', 'Searching…')}
+            </>
+          ) : search.resultsTruncated ? (
+            t('fileTree.search.tooManyResults', 'Too many matches; showing the first ones. Refine the search.')
+          ) : (
+            t('fileTree.search.indexTruncated', 'This project is too large to search completely; hide build or data folders to search the rest.')
+          )}
+        </div>
+      )}
 
       <ScrollArea className="flex-1 px-2 py-1">
         {/* New item input */}
@@ -264,11 +294,11 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
 
         <FileTreeBody
           files={files}
-          filteredFiles={filteredFiles}
+          filteredFiles={search.searchLoading ? files : visibleFiles}
           error={error}
           searchQuery={searchQuery}
           viewMode={viewMode}
-          expandedDirs={expandedDirs}
+          expandedDirs={search.searchLoading ? expandedDirs : visibleExpandedDirs}
           onItemClick={handleItemClick}
           renderFileIcon={renderFileIcon}
           formatFileSize={formatFileSize}
@@ -281,6 +311,7 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
           onDownload={operations.handleDownload}
           onUpload={handleUploadToFolder}
           onRefresh={refreshFiles}
+          onIgnore={(item) => void ignore.ignoreItem(item)}
           dropTarget={upload.dropTarget}
           onItemDragOver={upload.handleItemDragOver}
           // Pass rename state and handlers for inline editing
@@ -299,6 +330,70 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
           file={selectedImage}
           onClose={() => setSelectedImage(null)}
         />
+      )}
+
+      {ignore.dialogOpen && (
+        <FileTreeIgnoreDialog
+          // Remounted once the rules arrive, so the editor starts from them.
+          key={ignore.settings ? 'loaded' : 'loading'}
+          settings={ignore.settings}
+          saving={ignore.saving}
+          onSave={ignore.savePatterns}
+          onClose={ignore.closeDialog}
+        />
+      )}
+
+      {/* Large folder confirmation: the server stopped counting this folder at its cap */}
+      {largeFolderPrompt && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
+          <div className="mx-4 max-w-sm rounded-lg border border-border bg-background p-4 shadow-lg" role="dialog" aria-modal="true">
+            <div className="mb-3 flex items-center gap-3">
+              <div className="rounded-full bg-amber-100 p-2 dark:bg-amber-900/30">
+                <FolderOpen className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-medium text-foreground">{t('fileTree.largeFolder.title', 'Large folder')}</h3>
+                <p className="truncate text-sm text-muted-foreground">{largeFolderPrompt.name}</p>
+              </div>
+            </div>
+            <p className="mb-4 text-sm text-muted-foreground">
+              {t('fileTree.largeFolder.message', 'This folder holds more than {{count}} entries, often build output or dependencies. Open it anyway, or hide it from the file tree?', {
+                count: largeFolderPrompt.childCount,
+              })}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLargeFolderPrompt(null)}
+                className="rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-accent"
+              >
+                {t('common.cancel', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const item = largeFolderPrompt;
+                  setLargeFolderPrompt(null);
+                  void ignore.ignoreItem(item);
+                }}
+                disabled={ignore.saving}
+                className="rounded-md border border-border px-3 py-1.5 text-sm transition-colors hover:bg-accent"
+              >
+                {t('fileTree.largeFolder.hide', 'Hide folder')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleDirectory(largeFolderPrompt.path);
+                  setLargeFolderPrompt(null);
+                }}
+                className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                {t('fileTree.largeFolder.open', 'Open anyway')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Delete Confirmation Dialog */}

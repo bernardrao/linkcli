@@ -13,10 +13,10 @@ import type { Project } from '@/shared/types';
  * reload or a project switch.
  */
 
-const getFiles = vi.fn();
+const getFileIndex = vi.fn();
 
 vi.mock('@/shared/api', () => ({
-  api: { getFiles: (...args: unknown[]) => getFiles(...args) },
+  api: { getFileIndex: (...args: unknown[]) => getFileIndex(...args) },
 }));
 
 const { useFileMentions } = await import('@/modules/chat/hooks/useFileMentions');
@@ -24,10 +24,13 @@ const { useFileMentions } = await import('@/modules/chat/hooks/useFileMentions')
 const ROOT = '/home/user/project';
 const project: Project = { projectId: 'p1', displayName: 'project', fullPath: ROOT };
 
-const fileNode = (name: string) => ({ type: 'file', name, path: `${ROOT}/${name}` });
-const treeResponse = (names: string[]) => ({ ok: true, json: async () => names.map(fileNode) });
+const indexEntry = (name: string) => ({ name, path: `${ROOT}/${name}`, relativePath: name });
+const treeResponse = (names: string[]) => ({
+  ok: true,
+  json: async () => ({ files: names.map(indexEntry), truncated: false }),
+});
 
-// A getFiles response the test resolves by hand, to hold a request in flight.
+// A getFileIndex response the test resolves by hand, to hold a request in flight.
 const deferredTreeResponse = () => {
   let resolve: (names: string[]) => void = () => {};
   const promise = new Promise<ReturnType<typeof treeResponse>>((resolvePromise) => {
@@ -61,52 +64,52 @@ const renderMentions = () => {
 };
 
 test('a file added after the list was loaded shows up the next time `@` opens the dropdown', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValueOnce(treeResponse(['a.txt']));
-  getFiles.mockResolvedValue(treeResponse(['a.txt', 'uploaded.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValueOnce(treeResponse(['a.txt']));
+  getFileIndex.mockResolvedValue(treeResponse(['a.txt', 'uploaded.txt']));
 
   const { type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   type('@upl');
 
   await waitFor(() => assert.deepEqual(shownNames(), ['uploaded.txt']));
-  assert.equal(getFiles.mock.calls.length, 2);
+  assert.equal(getFileIndex.mock.calls.length, 2);
 });
 
 test('typing the query while the dropdown stays open does not refetch on every keystroke', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValue(treeResponse(['a.txt', 'b.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValue(treeResponse(['a.txt', 'b.txt']));
 
   const { type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   type('@');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 2));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 2));
   type('@a');
   type('@a.');
   type('@a.t');
 
   await waitFor(() => assert.deepEqual(shownNames(), ['a.txt']));
-  assert.equal(getFiles.mock.calls.length, 2);
+  assert.equal(getFileIndex.mock.calls.length, 2);
 
   // Closing the dropdown (a space ends the query) and typing `@` again refetches once more.
   type('@a.t ');
   type('@a.t @');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 3));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 3));
 });
 
 test('the previous list stays visible while the refetch is in flight', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValueOnce(treeResponse(['a.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValueOnce(treeResponse(['a.txt']));
   const refetch = deferredTreeResponse();
-  getFiles.mockReturnValueOnce(refetch.promise);
+  getFileIndex.mockReturnValueOnce(refetch.promise);
 
   const { type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   type('@');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 2));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 2));
   assert.deepEqual(shownNames(), ['a.txt']);
 
   await act(async () => {
@@ -116,24 +119,24 @@ test('the previous list stays visible while the refetch is in flight', async () 
 });
 
 test('an older refetch that lands after a newer one cannot overwrite it', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValueOnce(treeResponse(['a.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValueOnce(treeResponse(['a.txt']));
   const olderRefetch = deferredTreeResponse();
   const newerRefetch = deferredTreeResponse();
-  getFiles.mockReturnValueOnce(olderRefetch.promise);
-  getFiles.mockReturnValueOnce(newerRefetch.promise);
+  getFileIndex.mockReturnValueOnce(olderRefetch.promise);
+  getFileIndex.mockReturnValueOnce(newerRefetch.promise);
 
   const { type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   type('@');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 2));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 2));
   type('@ ');
   type('@ @');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 3));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 3));
 
   // The newer request superseded the older one.
-  const olderSignal = (getFiles.mock.calls[1][1] as { signal: AbortSignal }).signal;
+  const olderSignal = (getFileIndex.mock.calls[1][1] as { signal: AbortSignal }).signal;
   assert.equal(olderSignal.aborted, true);
 
   await act(async () => {
@@ -148,17 +151,17 @@ test('an older refetch that lands after a newer one cannot overwrite it', async 
 });
 
 test('a refetch that lands after Escape dismissed the dropdown does not re-open it', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValueOnce(treeResponse(['a.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValueOnce(treeResponse(['a.txt']));
   const refetch = deferredTreeResponse();
-  getFiles.mockReturnValueOnce(refetch.promise);
-  getFiles.mockResolvedValue(treeResponse(['a.txt', 'new.txt']));
+  getFileIndex.mockReturnValueOnce(refetch.promise);
+  getFileIndex.mockResolvedValue(treeResponse(['a.txt', 'new.txt']));
 
   const { result, type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   type('mail me at foo@');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 2));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 2));
   assert.equal(result.current.showFileDropdown, true);
 
   act(() => {
@@ -179,26 +182,26 @@ test('a refetch that lands after Escape dismissed the dropdown does not re-open 
     enterHandled = result.current.handleFileMentionsKeyDown(keyEvent('Enter'));
   });
   assert.equal(enterHandled, false);
-  assert.equal(getFiles.mock.calls.length, 2);
+  assert.equal(getFileIndex.mock.calls.length, 2);
 
   // Typing on inside the query re-opens the dropdown, which fetches again.
   type('mail me at foo@ne');
   await waitFor(() => assert.deepEqual(shownNames(), ['new.txt']));
-  assert.equal(getFiles.mock.calls.length, 3);
+  assert.equal(getFileIndex.mock.calls.length, 3);
 });
 
 test('Escape before any file matched stops a late refetch from showing the dropdown', async () => {
-  getFiles.mockReset();
-  getFiles.mockResolvedValueOnce(treeResponse(['a.txt']));
+  getFileIndex.mockReset();
+  getFileIndex.mockResolvedValueOnce(treeResponse(['a.txt']));
   const refetch = deferredTreeResponse();
-  getFiles.mockReturnValueOnce(refetch.promise);
+  getFileIndex.mockReturnValueOnce(refetch.promise);
 
   const { result, type, shownNames } = renderMentions();
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 1));
 
   // Nothing in the loaded list matches yet, so no dropdown is shown.
   type('mail foo@zz');
-  await waitFor(() => assert.equal(getFiles.mock.calls.length, 2));
+  await waitFor(() => assert.equal(getFileIndex.mock.calls.length, 2));
   assert.deepEqual(shownNames(), []);
 
   act(() => {
