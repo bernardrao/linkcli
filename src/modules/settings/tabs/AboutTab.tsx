@@ -1,4 +1,4 @@
-import { ExternalLink, MessageSquare } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -15,6 +15,7 @@ import {
   UPSTREAM_URL,
 } from '@/shared/constants';
 import { useVersionCheck } from '@/shared/hooks/useVersionCheck';
+import { withBasePath } from '@/shared/utils';
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -38,9 +39,7 @@ export default function AboutTab() {
     <div className="space-y-6">
       {/* Logo + name + version */}
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/90 shadow-sm">
-          <MessageSquare className="h-5 w-5 text-primary-foreground" />
-        </div>
+        <img src={withBasePath('/logo.svg')} alt="" className="h-10 w-10 flex-shrink-0" />
         <div>
           <div className="flex items-center gap-2">
             <span

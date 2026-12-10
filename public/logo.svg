@@ -1,17 +1,70 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  width="32"
-  height="32"
-  viewBox="0 0 32 32"
-  fill="none"
->
-  <rect width="32" height="32" rx="8" fill="hsl(221.2 83.2% 53.3%)"/>
-  <path
-    d="M8 9C8 8.44772 8.44772 8 9 8H23C23.5523 8 24 8.44772 24 9V18C24 18.5523 23.5523 19 23 19H12L8 23V9Z"
-    stroke="white"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    fill="none"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 120 784 784" width="784" height="784">
+  <defs>
+    <linearGradient id="vl-silver" x1="16%" y1="18%" x2="84%" y2="82%">
+      <stop offset="0%" stop-color="#D8E0EA"/>
+      <stop offset="48%" stop-color="#A8B5C6"/>
+      <stop offset="100%" stop-color="#6A788C"/>
+    </linearGradient>
+    <linearGradient id="term-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#191D24"/>
+      <stop offset="100%" stop-color="#0D1015"/>
+    </linearGradient>
+    <linearGradient id="cursor-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E2F1FF"/>
+      <stop offset="50%" stop-color="#9BD0FF"/>
+      <stop offset="100%" stop-color="#76B4EC"/>
+    </linearGradient>
+  </defs>
+  <rect x="132" y="180" width="760" height="664" rx="64" fill="url(#vl-silver)"/>
+  <rect x="148" y="196" width="728" height="632" rx="50" fill="url(#term-bg)" stroke="#333C4A" stroke-width="4"/>
+  <circle cx="212" cy="254" r="14" fill="#8A96A8"/>
+  <circle cx="256" cy="254" r="14" fill="#636E7E"/>
+  <circle cx="300" cy="254" r="14" fill="#46505E"/>
+  <g fill="url(#vl-silver)">
+    <polygon points="244,414 274,414 352,512 274,610 244,610 322,512"/>
+    <path fill-rule="evenodd" d="
+      M 446,414
+      H 492
+      L 566,610
+      H 532
+      L 512,556
+      H 426
+      L 406,610
+      H 372
+      Z
+      M 469,446
+      L 436,534
+      H 502
+      Z
+    "/>
+    <path fill-rule="evenodd" d="
+      M 594,414
+      H 694
+      V 444
+      H 660
+      V 580
+      H 694
+      V 610
+      H 594
+      V 580
+      H 628
+      V 444
+      H 594
+      Z
+      M 606,424
+      V 434
+      H 638
+      V 590
+      H 606
+      V 600
+      H 682
+      V 590
+      H 650
+      V 434
+      H 682
+      V 424
+      Z
+    "/>
+  </g>
+  <rect x="716" y="592" width="84" height="22" rx="3" fill="url(#cursor-grad)"/>
 </svg>
