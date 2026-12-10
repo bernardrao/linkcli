@@ -61,6 +61,12 @@
 # Private key for the runners (default: whatever ssh would pick).
 #LINKCLI_RUNNER_SSH_KEY=/root/.ssh/id_linkcli_runner
 
+# Replay buffers, in MB (fractions allowed). Live chat events kept per running
+# conversation for catch-up after a reconnect (older ones come from history
+# instead), and output kept per shell/terminal for replay when it is reopened.
+#LINKCLI_CHAT_REPLAY_BUFFER_MB=8
+#LINKCLI_SHELL_REPLAY_BUFFER_MB=1
+
 # Cap on the server's JS heap, in MB, so V8 collects garbage sooner. Only the
 # server is capped, not the Claude CLI or other programs it starts. Too low and
 # the server stops when it really needs more (systemd restarts it, interrupting

@@ -2,6 +2,7 @@ import { sessionsDb } from '@/modules/database/index.js';
 import { ChatSessionWriter } from '@/modules/websocket/services/chat-session-writer.service.js';
 import { trackPendingInput } from '@/modules/websocket/services/pending-input.service.js';
 import { broadcastSessionUpserted } from '@/modules/websocket/services/session-upsert-broadcast.service.js';
+import { readMegabytesFromEnv } from '@/shared/utils.js';
 import type {
   LLMProvider,
   NormalizedMessage,
@@ -56,12 +57,13 @@ const COMPLETED_RUN_RETENTION_MS = 5 * 60 * 1000;
 const MAX_BUFFERED_EVENTS_PER_RUN = 5000;
 
 /**
- * Upper bound on the serialized size of one run's buffered events. A count cap
- * alone let a tool-heavy run hold hundreds of MB (a single event can carry a
- * whole file read), and a finished run keeps its buffer for the retention
- * window. Same trimming rule as the count cap: oldest first, REST covers the rest.
+ * Upper bound on the serialized size of one run's buffered events
+ * (LINKCLI_CHAT_REPLAY_BUFFER_MB, default 8). A count cap alone let a
+ * tool-heavy run hold hundreds of MB (a single event can carry a whole file
+ * read), and a finished run keeps its buffer for the retention window. Same
+ * trimming rule as the count cap: oldest first, REST covers the rest.
  */
-const MAX_BUFFERED_EVENT_BYTES_PER_RUN = 8 * 1024 * 1024;
+const MAX_BUFFERED_EVENT_BYTES_PER_RUN = readMegabytesFromEnv('LINKCLI_CHAT_REPLAY_BUFFER_MB', 8);
 
 /** Serialized size of an event, the unit the byte cap counts in. */
 function measureEventSize(event: NormalizedMessage): number {

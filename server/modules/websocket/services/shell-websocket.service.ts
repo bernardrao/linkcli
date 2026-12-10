@@ -7,7 +7,7 @@ import { WebSocket, type RawData } from 'ws';
 
 import { buildChatTerminalArgv } from '@/modules/chat-terminal/index.js';
 import { resolveCodexCommandLine } from '@/modules/providers/index.js';
-import { parseIncomingJsonObject, readBasePath, stripAnsiSequences } from '@/shared/utils.js';
+import { parseIncomingJsonObject, readBasePath, readMegabytesFromEnv, stripAnsiSequences } from '@/shared/utils.js';
 import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 type ShellIncomingMessage = {
@@ -54,13 +54,14 @@ type PtySessionEntry = {
 const ptySessionsMap = new Map<string, PtySessionEntry>();
 
 /**
- * Output kept per pty for replay to a reattaching client. Bounded by size, not
- * chunk count: a chunk can be a few bytes or tens of KB, so 5000 chunks of a
- * busy program (a Claude CLI left running in the Shell tab) could hold
- * hundreds of MB for as long as the pty lives. 1M characters is far more than
- * a terminal's scrollback shows.
+ * Output kept per pty for replay to a reattaching client
+ * (LINKCLI_SHELL_REPLAY_BUFFER_MB, default 1, counted in characters). Bounded
+ * by size, not chunk count: a chunk can be a few bytes or tens of KB, so 5000
+ * chunks of a busy program (a Claude CLI left running in the Shell tab) could
+ * hold hundreds of MB for as long as the pty lives. 1M characters is far more
+ * than a terminal's scrollback shows.
  */
-const MAX_PTY_BUFFER_CHARS = 1024 * 1024;
+const MAX_PTY_BUFFER_CHARS = readMegabytesFromEnv('LINKCLI_SHELL_REPLAY_BUFFER_MB', 1);
 
 /** Appends output to a pty's replay buffer, dropping the oldest chunks past the cap (the newest is always kept). */
 function bufferPtyOutput(session: PtySessionEntry, chunk: string): void {

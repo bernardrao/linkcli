@@ -43,6 +43,27 @@ import type {
  */
 export const IS_PLATFORM = process.env.VITE_IS_PLATFORM === 'true';
 
+/**
+ * Reads a size setting given in megabytes (fractions allowed) from the
+ * environment and returns it in bytes. Unset or empty gives `defaultMegabytes`;
+ * anything that is not a positive number also does, with a warning naming the
+ * setting, so a typo in /etc/default/linkcli cannot zero out a limit. Used by
+ * the websocket module for its replay-buffer caps; read it once at module load
+ * (environment files are loaded before server modules are evaluated).
+ */
+export function readMegabytesFromEnv(name: string, defaultMegabytes: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) {
+    return Math.round(defaultMegabytes * 1024 * 1024);
+  }
+  const megabytes = Number(raw);
+  if (!Number.isFinite(megabytes) || megabytes <= 0) {
+    console.warn(`[config] ignoring ${name}=${raw}: expected a positive number of MB; using ${defaultMegabytes}`);
+    return Math.round(defaultMegabytes * 1024 * 1024);
+  }
+  return Math.round(megabytes * 1024 * 1024);
+}
+
 // ---------------------------
 //----------------- SECRET COMPARISON UTILITIES ------------
 /**
