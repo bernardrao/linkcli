@@ -21,6 +21,7 @@ import { useChatProviderState } from '@/modules/chat/hooks/useChatProviderState'
 import { useScheduledMessages } from '@/modules/chat/composer/useScheduledMessages';
 import { useChatSessionState } from '@/modules/chat/hooks/useChatSessionState';
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
+import { useStalledSessionRecovery } from '@/modules/chat/hooks/useStalledSessionRecovery';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
 import { useSessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { useEscapeToAbortSession } from '@/modules/chat/hooks/useEscapeToAbortSession';
@@ -400,6 +401,15 @@ function ChatInterface({
     requestLatestMessages,
     sessionStore,
     onSteerOutcome: handleSteerOutcome,
+  });
+
+  useStalledSessionRecovery({
+    sessionId: selectedSession?.id ?? null,
+    isProcessing,
+    subscribe,
+    onRecover: () => {
+      void handleWebSocketReconnect();
+    },
   });
 
   useEscapeToAbortSession({

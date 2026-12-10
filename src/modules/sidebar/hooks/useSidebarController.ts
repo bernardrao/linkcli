@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 
 import { api } from '@/shared/api';
+import { CHAT_CATCH_UP_REQUESTED_EVENT } from '@/shared/constants';
 import { subscribeToUserPreferences } from '@/shared/userSettings';
 import { usePaletteOps } from '@/modules/command-palette';
 import type { ArchivedProjectListItem, ArchivedSessionListItem, ConversationProjectResult, ConversationSearchResults, LLMProvider, Project, ProjectSession, ProjectSortOrder, RecentConversationListItem, SearchProgress, ActiveSidebarRename, PendingSidebarDeletion, SessionTitleSearchResult, SessionWithProvider, SidebarSearchMode, SidebarSessionSelection } from '@/shared/types';
@@ -1215,6 +1216,9 @@ export function useSidebarController({
   }, [fetchArchivedSessions, onRefresh, t]);
 
   const refreshProjects = useCallback(async () => {
+    // The refresh button also heals the open conversation (re-fetch + re-subscribe),
+    // so a stalled chat does not need a full page reload.
+    window.dispatchEvent(new Event(CHAT_CATCH_UP_REQUESTED_EVENT));
     setIsRefreshing(true);
     try {
       await Promise.all([

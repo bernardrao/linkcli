@@ -100,6 +100,18 @@ export const DEFAULT_EFFORT_VALUE = 'default';
 
 // ---------------------------
 
+//----------------- CHAT CATCH-UP ------------
+
+/**
+ * Window event asking the open conversation to re-fetch its latest messages and
+ * re-subscribe to its live stream, the same catch-up a WebSocket reconnect does.
+ * The sidebar's refresh button dispatches it so a conversation that stopped
+ * updating can be healed without reloading the whole page; the chat module listens.
+ */
+export const CHAT_CATCH_UP_REQUESTED_EVENT = 'linkcli:chat-catch-up-requested';
+
+// ---------------------------
+
 //----------------- FILE UPLOAD LIMITS ------------
 
 /** Largest single file the upload endpoint accepts, in megabytes. Source of truth for the two derived limits below. */
