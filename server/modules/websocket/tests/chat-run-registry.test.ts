@@ -69,6 +69,27 @@ test('live events are remapped to the app session id and sequenced', async () =>
   });
 });
 
+test('an event sent without an id gets one; an id it has is kept', async () => {
+  await withIsolatedDatabase(() => {
+    sessionsDb.createAppSession('app-run-id', 'claude', '/workspace/demo');
+    const connection = new FakeConnection();
+    const run = chatRunRegistry.startRun({
+      appSessionId: 'app-run-id',
+      provider: 'claude',
+      providerSessionId: null,
+      connection,
+      userId: 'user-1',
+    });
+    assert.ok(run);
+
+    run.writer.send({ kind: 'text', provider: 'claude', sessionId: 'p', content: 'bare' });
+    run.writer.send({ id: 'kept-id', kind: 'text', provider: 'claude', sessionId: 'p', content: 'keyed' });
+
+    assert.match(String(connection.frames[0]?.id), /^text_/);
+    assert.equal(connection.frames[1]?.id, 'kept-id');
+  });
+});
+
 test('session_created is swallowed and persisted as the provider-id mapping', async () => {
   await withIsolatedDatabase(async () => {
     sessionsDb.createAppSession('app-run-2', 'cursor', '/workspace/demo');

@@ -99,3 +99,10 @@ test('a replacement echo survives a kept turn that repeats its text', () => {
   const persisted = [...kept, userRow('persisted', 'continue', '2026-01-01T00:00:25.000Z')];
   assert.deepEqual(removeOptimisticUserEchoes(persisted, [echo]), []);
 });
+
+test('a realtime row without an id is kept instead of throwing', () => {
+  const server = [createUserMessage('server_1', '2026-07-28T20:30:00.000Z', { content: 'hi' })];
+  const bare = { ...createUserMessage('x', '2026-07-28T20:31:00.000Z'), id: undefined } as unknown as NormalizedMessage;
+
+  assert.deepEqual(removeOptimisticUserEchoes(server, [bare]), [bare]);
+});

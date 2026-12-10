@@ -54,9 +54,13 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Everything else — network-first
+  // Everything else — network-first. respondWith needs a Response: a cache
+  // miss while the server is unreachable (e.g. restarting) is a plain network
+  // error, not an exception in the worker.
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(() =>
+      caches.match(event.request).then(cached => cached || Response.error())
+    )
   );
 });
 

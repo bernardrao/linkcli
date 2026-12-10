@@ -2,7 +2,7 @@ import { sessionsDb } from '@/modules/database/index.js';
 import { ChatSessionWriter } from '@/modules/websocket/services/chat-session-writer.service.js';
 import { trackPendingInput } from '@/modules/websocket/services/pending-input.service.js';
 import { broadcastSessionUpserted } from '@/modules/websocket/services/session-upsert-broadcast.service.js';
-import { readMegabytesFromEnv } from '@/shared/utils.js';
+import { generateMessageId, readMegabytesFromEnv } from '@/shared/utils.js';
 import type {
   LLMProvider,
   NormalizedMessage,
@@ -187,6 +187,10 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
 
   const outbound: NormalizedMessage = {
     ...message,
+    // Clients key every transcript row by id; one event without it (a
+    // runtime that sent a bare object instead of createNormalizedMessage)
+    // used to break every later update of the conversation on the page.
+    id: typeof message.id === 'string' && message.id ? message.id : generateMessageId(message.kind || 'event'),
     sessionId: run.appSessionId,
     seq: run.lastSeq,
   };

@@ -224,3 +224,20 @@ describe('truncateAt', () => {
     );
   });
 });
+
+describe('appendRealtime', () => {
+  it('keeps the conversation updating after a message without an id', async () => {
+    const { result } = await loadedStore();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    act(() => {
+      result.current.appendRealtime('session-1', { ...row('5', 'no id'), id: undefined } as unknown as NormalizedMessage);
+      result.current.appendRealtime('session-1', row('6', 'next answer'));
+    });
+
+    const messages = result.current.getMessages('session-1');
+    assert.deepEqual(messages.slice(-2).map((message) => message.content), ['no id', 'next answer']);
+    assert.ok(messages.every((message) => typeof message.id === 'string' && message.id.length > 0));
+    warn.mockRestore();
+  });
+});

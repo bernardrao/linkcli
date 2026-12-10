@@ -758,10 +758,21 @@ export function useSessionStore() {
 
   const appendRealtime = useCallback((sessionId: string, msg: NormalizedMessage) => {
     const slot = getSlot(sessionId);
+    // Every row is keyed and reconciled by its id. A row without one used to
+    // stay in the store and make every later update throw, so the open
+    // conversation silently stopped updating until a full reload.
+    const hasId = typeof msg.id === 'string' && msg.id.length > 0;
+    if (!hasId) {
+      console.warn('[SessionStore] realtime message without an id; assigning one', msg.kind);
+    }
     const normalizedMessage =
-      msg.sessionId === sessionId
+      msg.sessionId === sessionId && hasId
         ? msg
-        : { ...msg, sessionId };
+        : {
+          ...msg,
+          sessionId,
+          id: hasId ? msg.id : `realtime_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        };
     let updated = [...slot.realtimeMessages, normalizedMessage];
     if (updated.length > MAX_REALTIME_MESSAGES) {
       updated = updated.slice(-MAX_REALTIME_MESSAGES);
