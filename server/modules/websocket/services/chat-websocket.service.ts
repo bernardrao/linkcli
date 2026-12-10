@@ -1032,6 +1032,12 @@ export function handleChatConnection(
         case 'chat.permission-response':
           handlePermissionResponse(data, dependencies);
           return;
+        case 'chat.ping':
+          // The page's liveness probe. Browsers answer protocol pings without
+          // telling the page, so a socket whose network path died still looks
+          // open to it; only a reply it can see lets it notice and reconnect.
+          sendJson(ws, { kind: 'pong', timestamp: new Date().toISOString() });
+          return;
         default:
           sendProtocolError(ws, 'UNKNOWN_MESSAGE_TYPE', `Unknown message type "${messageType}".`);
           return;
