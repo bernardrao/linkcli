@@ -147,6 +147,25 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 
 // ---------------------------
 
+//----------------- ABORT SIGNALS ------------
+
+/**
+ * Returns a signal that aborts with a TimeoutError after `ms`. Use it instead of
+ * `AbortSignal.timeout`, which Safari only has from 16 (iOS 15 lacks it).
+ */
+export function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => {
+    controller.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+  }, ms);
+  return controller.signal;
+}
+
+// ---------------------------
+
 //----------------- NOTIFICATION SOUND ------------
 
 /** localStorage key holding the user's completion-sound preference. Private to the sound helpers. */

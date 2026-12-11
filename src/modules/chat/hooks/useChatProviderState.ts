@@ -12,6 +12,7 @@ import type { PendingPermissionRequest, PermissionMode,
   SessionEstablishedContext } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { readSelectedProvider, writeSelectedProvider } from '@/shared/selectedProvider';
+import { timeoutSignal } from '@/shared/utils';
 
 const FALLBACK_PROVIDER_EFFORT_VALUES: Partial<Record<LLMProvider, readonly string[]>> = {
   // Superset used only before the model catalog loads; `ultracode` belongs to the
@@ -839,7 +840,7 @@ export function useChatProviderState({
         let savesBeforeRead: number;
         do {
           if (pendingSessionSavesRef.current.has(selectedSessionId)) {
-            deadline ??= AbortSignal.timeout(SESSION_SAVE_WAIT_MS);
+            deadline ??= timeoutSignal(SESSION_SAVE_WAIT_MS);
             await waitForSessionSaves(selectedSessionId, [signal, deadline]);
           }
           if (signal.aborted) {
