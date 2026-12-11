@@ -11,6 +11,11 @@
 #   /usr/share/linkcli/runner/            runner kit: linkcli-runner-kit (run here) makes
 #                                         a folder with linkcli-runner-setup.sh for a runner
 #   /usr/bin/linkcli-runner-kit           -> /usr/share/linkcli/runner/linkcli-runner-kit.sh
+#   /usr/sbin/linkcli-setup               one-step configuration: user, agent CLIs, port,
+#                                         HTTPS certificate (incl. acme.sh), first login
+#
+# Next to the .deb it also writes linkcli-install.sh: `sudo ./linkcli-install.sh`
+# installs the package and runs linkcli-setup, so the page works at the end.
 #
 # The service runs as a real user, because LinkCli works with that user's
 # Claude Code login and projects. `sudo apt install ./linkcli-server_*.deb`
@@ -36,7 +41,8 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 PKG="$STAGE/${PACKAGE}_${VERSION}_${ARCH}"
 
-install -d "$PKG/DEBIAN" "$PKG/usr/lib/linkcli" "$PKG/usr/bin" "$PKG/lib/systemd/system" "$PKG/etc/default"
+install -d "$PKG/DEBIAN" "$PKG/usr/lib/linkcli" "$PKG/usr/bin" "$PKG/usr/sbin" "$PKG/lib/systemd/system" "$PKG/etc/default"
+install -m 0755 "$HERE/files/linkcli-setup" "$PKG/usr/sbin/linkcli-setup"
 install -m 0755 "$EXECUTABLE" "$PKG/usr/lib/linkcli/linkcli"
 install -m 0755 "$HERE/files/linkcli-service" "$PKG/usr/lib/linkcli/linkcli-service"
 ln -s /usr/lib/linkcli/linkcli "$PKG/usr/bin/linkcli"
@@ -120,6 +126,13 @@ for link in /etc/systemd/system/multi-user.target.wants/cloudcli@*.service; do
   rm -f "$link"
 done
 
+# linkcli-install.sh runs linkcli-setup right after this, which asks for the
+# user and starts the service itself.
+if [ -n "${LINKCLI_SETUP_PENDING:-}" ]; then
+  systemctl daemon-reload || true
+  exit 0
+fi
+
 if [ ! -f "$DROPIN" ]; then
   if [ -n "$old_user" ] && id "$old_user" >/dev/null 2>&1; then
     write_user "$old_user"
@@ -130,10 +143,7 @@ fi
 systemctl daemon-reload || true
 
 if [ ! -f "$DROPIN" ]; then
-  echo "Choose the user LinkCli runs as, then start it:"
-  # printf %s: the \\n in the suggested command must reach the terminal as typed.
-  printf '%s\n' "  sudo mkdir -p $DROPIN_DIR && printf '[Service]\\nUser=<user>\\n' | sudo tee $DROPIN"
-  echo "  sudo systemctl daemon-reload && sudo systemctl enable --now linkcli-server"
+  echo "Next: sudo linkcli-setup   (user, agent CLIs, port, HTTPS certificate, first login)"
   exit 0
 fi
 
@@ -148,6 +158,7 @@ fi
 port="$(sed -n 's/^SERVER_PORT=//p' "$SETTINGS" | tail -n 1)"
 echo "LinkCli runs as $user on port ${port:-3001}:  systemctl status linkcli-server"
 echo "Its data is in ~$user/.linkcli (copied from ~$user/.vlink or ~$user/.cloudcli on first start; the old folder is kept)."
+[ -n "$2" ] || echo "To pick the port, certificate and agent CLIs, or create the login: sudo linkcli-setup"
 exit 0
 EOF
 
@@ -177,4 +188,5 @@ chmod 0755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
 
 mkdir -p "$OUT_DIR"
 dpkg-deb --root-owner-group -Zxz --build "$PKG" "$OUT_DIR/${PACKAGE}_${VERSION}_${ARCH}.deb" >/dev/null
+install -m 0755 "$HERE/files/linkcli-install.sh" "$OUT_DIR/linkcli-install.sh"
 echo "$OUT_DIR/${PACKAGE}_${VERSION}_${ARCH}.deb"

@@ -46,28 +46,43 @@ LinkCli 是一个网页界面，后台调用你本机装好并登录过的 `clau
 
 ## 安装
 
-前提：运行 LinkCli 的那个用户已经装好 `claude` 并登录过（`claude` 能在终端里正常用）。Codex 等其它 CLI 可选，同样自己装。
+### Ubuntu / Debian：一步装好（推荐）
 
-### Ubuntu / Debian：deb 系统服务（推荐）
+适用于 x86_64、glibc 2.28 以上（Ubuntu 20.04+、Debian 10+）。把 `linkcli-server_<版本>_amd64.deb` 和 `linkcli-install.sh` 放在同一目录：
 
-适用于 x86_64、glibc 2.28 以上（Ubuntu 20.04+、Debian 10+）。
+```bash
+sudo ./linkcli-install.sh
+```
+
+它先装 deb，再运行 `linkcli-setup`，逐项询问，最后打印能直接打开的网址：
+
+| 步骤 | 选项 | 说明 |
+|---|---|---|
+| 运行用户 | `--user NAME`、`--home DIR` | 服务以这个普通用户运行（用它的 Claude 登录和项目）；不存在就创建 |
+| PATH | `--no-path` 跳过 | 在该用户 `~/.bashrc` 开头加 `~/.local/bin`、`~/bin`，Shell 标签页的终端能直接找到 `claude` |
+| Agent CLI | `--tools claude,codex,opencode` 或 `none` | 用官方安装脚本装到该用户的 `~/.local/bin`（默认 claude） |
+| 端口、地址 | `--port N`、`--host ADDR` | 低于 1024（如 443）时自动给服务加绑定低端口的权限 |
+| HTTPS 证书 | `--tls keep\|self\|acme-cf\|files` | `self` 本地 CA；`acme-cf` 用 acme.sh + Cloudflare DNS 签 Let's Encrypt（`--domain`，令牌放环境变量 `CF_Token`/`CF_Account_ID` 或 `--cf-env-file`）；`files` 用 `--cert-file`/`--key-file` |
+| 防火墙 | `--no-firewall` 跳过 | ufw 开着时放行端口 |
+| 网页登录 | `--admin NAME` | 立即创建网页账号（密码取 `LINKCLI_ADMIN_PASSWORD` 或现场输入）；不建则第一个打开页面的人创建 |
+
+`--yes` 不提问、没给的取默认值；`--dry-run` 只打印要做的事。密码、令牌不走命令行参数（会出现在 `ps` 里）。之后想改端口、证书等，随时再跑 `sudo linkcli-setup`，只改你指定的项。
+
+Claude 的登录（OAuth）没法在安装时完成：打开页面后到 Shell 标签页的终端里运行一次 `claude` 登录即可。
+
+域名走 Cloudflare 代理（橙色云朵）时，只有 443、2053、2083、2087、2096、8443 这几个端口能通过；用别的端口就把该记录设成仅 DNS（灰色云朵）。
+
+### 只装 deb
 
 ```bash
 sudo apt install ./linkcli-server_<版本>_amd64.deb
 ```
 
-用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `linkcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001/linkcli/`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。
+用 `sudo` 安装时，会以执行 sudo 的那个用户启用并启动服务 `linkcli-server`，开机自启。浏览器打开 `https://<这台机器的 IP>:3001/linkcli/`（先按下面「HTTPS 证书」导入一次 CA），第一次进入时创建账号。这种方式要求该用户已经自己装好并登录过 `claude`。
 
-服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/linkcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart linkcli-server`。没有这个文件时服务不会启动，以免以 root 身份运行。
+服务以你本人的身份运行（不是 root，也不是单独的服务账号），因为它要用你的 Claude 登录和项目。运行用户记在 `/etc/systemd/system/linkcli-server.service.d/user.conf`（`User=<用户名>`），要换用户就改这个文件，再 `sudo systemctl daemon-reload && sudo systemctl restart linkcli-server`，或者直接 `sudo linkcli-setup --user <用户名>`。没有这个文件时服务不会启动，以免以 root 身份运行。
 
-**安装脚本不会替你挑运行用户。** 它只用两处来源：升级前旧服务（`vlink-server`、`cloudcli-server`、`cloudcli@<用户>`）的运行用户，或者执行 `sudo` 的那个普通用户。两者都没有时——比如直接以 root 登录后 `apt install`，或者通过自动化工具安装——包照样装好，但服务不启用、不启动，安装输出里会打印设置方法：
-
-```bash
-sudo mkdir -p /etc/systemd/system/linkcli-server.service.d && printf '[Service]\nUser=<用户名>\n' | sudo tee /etc/systemd/system/linkcli-server.service.d/user.conf
-sudo systemctl daemon-reload && sudo systemctl enable --now linkcli-server
-```
-
-把 `<用户名>` 换成已经装好并登录过 `claude` 的那个用户，执行这两行即可。之后升级不会再问，一直沿用这个文件里的用户。
+**deb 本身不会替你挑运行用户。** 它只用两处来源：升级前旧服务（`vlink-server`、`cloudcli-server`、`cloudcli@<用户>`）的运行用户，或者执行 `sudo` 的那个普通用户。两者都没有时——比如直接以 root 登录后 `apt install`，或者通过自动化工具安装——包照样装好，但服务不启用、不启动，安装输出会提示运行 `sudo linkcli-setup`。
 
 常用命令：
 

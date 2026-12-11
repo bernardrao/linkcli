@@ -1,0 +1,429 @@
+#!/usr/bin/env bash
+# linkcli-setup: one-step configuration of the linkcli-server package, so the
+# web page works right after it. Run as root after `apt install`, or let
+# linkcli-install.sh run it. Safe to run again: it only changes what you ask.
+#
+# Each step can be given as an option; a missing one is asked for when this
+# runs in a terminal, and takes its default with --yes (or with no terminal).
+#
+#   --user NAME          user LinkCli runs as (its Claude login and projects);
+#                        created when missing (--home sets its home directory)
+#   --home DIR           home directory for a new user
+#   --port N             port to listen on (default: current, else 3001)
+#   --host ADDR          address to listen on (default 0.0.0.0, i.e. all)
+#   --tools LIST         CLIs to install for the user, comma-separated:
+#                        claude,codex,opencode, or none (default: claude)
+#   --tls MODE           keep | self | acme-cf | files
+#                          self     generated local CA (import its ca.crt once)
+#                          acme-cf  Let's Encrypt via Cloudflare DNS (acme.sh);
+#                                   needs --domain and a Cloudflare API token:
+#                                   CF_Token (and CF_Account_ID or CF_Zone_ID) in
+#                                   the environment or in --cf-env-file
+#                          files    your own --cert-file / --key-file
+#   --domain NAME        domain for acme-cf (also added to HTTPS_HOSTS)
+#   --cf-env-file FILE   file with CF_Token=... / CF_Account_ID=... lines
+#   --acme-email EMAIL   account e-mail for acme.sh (optional)
+#   --cert-file FILE     full-chain certificate for --tls files
+#   --key-file FILE      private key for --tls files
+#   --admin NAME         create the web login now (password from
+#                        LINKCLI_ADMIN_PASSWORD, or asked); otherwise the first
+#                        visitor of the page creates it
+#   --no-path            leave the user's ~/.bashrc alone
+#   --no-firewall        do not open the port in ufw
+#   --yes                no questions; defaults for anything not given
+#   --dry-run            print what would be done, change nothing
+#   -h, --help           this text
+#
+# Secrets are never taken as arguments (they would show in `ps`).
+set -euo pipefail
+
+SETTINGS=/etc/default/linkcli
+UNIT=linkcli-server.service
+DROPIN_DIR=/etc/systemd/system/$UNIT.d
+DROPIN=$DROPIN_DIR/user.conf
+TLS_DIR=/etc/linkcli/tls
+# Ports Cloudflare's proxy (orange cloud) forwards for HTTPS.
+CF_HTTPS_PORTS=" 443 2053 2083 2087 2096 8443 "
+
+USER_NAME="" HOME_DIR="" PORT="" HOST_ADDR="" TOOLS="" TLS_MODE="" DOMAIN=""
+CF_ENV_FILE="" ACME_EMAIL="" CERT_FILE="" KEY_FILE="" ADMIN_NAME=""
+EDIT_PATH=1 FIREWALL=1 ASSUME_YES=0 DRY_RUN=0
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+say() { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die() { printf 'linkcli-setup: %s\n' "$*" >&2; exit 1; }
+
+need_arg() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) need_arg "$@"; USER_NAME="$2"; shift 2 ;;
+    --home) need_arg "$@"; HOME_DIR="$2"; shift 2 ;;
+    --port) need_arg "$@"; PORT="$2"; shift 2 ;;
+    --host) need_arg "$@"; HOST_ADDR="$2"; shift 2 ;;
+    --tools) need_arg "$@"; TOOLS="$2"; shift 2 ;;
+    --tls) need_arg "$@"; TLS_MODE="$2"; shift 2 ;;
+    --domain) need_arg "$@"; DOMAIN="$2"; shift 2 ;;
+    --cf-env-file) need_arg "$@"; CF_ENV_FILE="$2"; shift 2 ;;
+    --acme-email) need_arg "$@"; ACME_EMAIL="$2"; shift 2 ;;
+    --cert-file) need_arg "$@"; CERT_FILE="$2"; shift 2 ;;
+    --key-file) need_arg "$@"; KEY_FILE="$2"; shift 2 ;;
+    --admin) need_arg "$@"; ADMIN_NAME="$2"; shift 2 ;;
+    --no-path) EDIT_PATH=0; shift ;;
+    --no-firewall) FIREWALL=0; shift ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown option: $1 (see --help)" ;;
+  esac
+done
+
+if [ "$DRY_RUN" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
+  die "run as root (sudo linkcli-setup ...), or add --dry-run to preview"
+fi
+
+INTERACTIVE=0
+[ "$ASSUME_YES" -eq 0 ] && [ -t 0 ] && INTERACTIVE=1
+
+# ask VAR "question" default — only when VAR is empty.
+ask() {
+  local var="$1" question="$2" default="$3" answer=""
+  [ -n "${!var:-}" ] && return 0
+  if [ "$INTERACTIVE" -eq 1 ]; then
+    read -r -p "$question [$default]: " answer || true
+  fi
+  printf -v "$var" '%s' "${answer:-$default}"
+}
+ask_secret() {
+  local var="$1" question="$2" answer=""
+  [ -n "${!var:-}" ] && return 0
+  [ "$INTERACTIVE" -eq 1 ] || return 0
+  read -r -s -p "$question: " answer || true
+  printf '\n'
+  printf -v "$var" '%s' "$answer"
+}
+confirm() {
+  local answer=""
+  [ "$INTERACTIVE" -eq 1 ] || return 1
+  read -r -p "$1 [y/N]: " answer || true
+  case "$answer" in [yY]*) return 0 ;; *) return 1 ;; esac
+}
+
+# run CMD... — executes, or prints under --dry-run.
+run() {
+  if [ "$DRY_RUN" -eq 1 ]; then printf '  [dry-run] %s\n' "$*"; else "$@"; fi
+}
+# as_user CMD-STRING — a bash command as the service user, in their home.
+as_user() {
+  if [ "$DRY_RUN" -eq 1 ]; then printf '  [dry-run] (as %s) %s\n' "$USER_NAME" "$1"; return 0; fi
+  runuser -u "$USER_NAME" -- env -i HOME="$USER_HOME" USER="$USER_NAME" LOGNAME="$USER_NAME" \
+    PATH="$USER_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" TERM="${TERM:-dumb}" \
+    bash -c "cd \"\$HOME\" && $1"
+}
+
+current_setting() { sed -n "s/^$1=//p" "$SETTINGS" 2>/dev/null | tail -n 1; }
+# set_setting KEY VALUE — replaces an active KEY= line, else appends one.
+set_setting() {
+  local key="$1" value="$2"
+  if [ "$DRY_RUN" -eq 1 ]; then say "  [dry-run] $SETTINGS: $key=$value"; return 0; fi
+  if grep -qE "^$key=" "$SETTINGS" 2>/dev/null; then
+    local escaped
+    escaped="$(printf '%s' "$value" | sed 's/[\\&|]/\\&/g')"
+    sed -i "s|^$key=.*|$key=$escaped|" "$SETTINGS"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$SETTINGS"
+  fi
+}
+unset_setting() {
+  local key="$1"
+  grep -qE "^$key=" "$SETTINGS" 2>/dev/null || return 0
+  if [ "$DRY_RUN" -eq 1 ]; then say "  [dry-run] $SETTINGS: comment out $key"; return 0; fi
+  sed -i "s|^$key=|#$key=|" "$SETTINGS"
+}
+
+ensure_packages() {
+  local missing=() pkg
+  for pkg in "$@"; do
+    command -v "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  [ ${#missing[@]} -eq 0 ] && return 0
+  say "Installing: ${missing[*]}"
+  run apt-get install -y "${missing[@]}"
+}
+
+[ -f "$SETTINGS" ] || [ "$DRY_RUN" -eq 1 ] || die "$SETTINGS is missing; install the linkcli-server package first"
+
+# ---------------------------------------------------------------- user
+step "User"
+existing_user="$(sed -n 's/^User=//p' "$DROPIN" 2>/dev/null | tail -n 1)"
+default_user="${existing_user:-${SUDO_USER:-}}"
+[ "$default_user" = "root" ] && default_user=""
+ask USER_NAME "User LinkCli runs as (its Claude login and projects)" "${default_user:-linkcli}"
+case "$USER_NAME" in root|"") die "pick a normal user, not root" ;; esac
+[[ "$USER_NAME" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "invalid user name: $USER_NAME"
+
+if id "$USER_NAME" >/dev/null 2>&1; then
+  USER_HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)"
+  say "Using existing user $USER_NAME (home $USER_HOME)."
+else
+  ask HOME_DIR "Home directory for the new user $USER_NAME" "/home/$USER_NAME"
+  USER_HOME="$HOME_DIR"
+  say "Creating user $USER_NAME with home $USER_HOME."
+  run useradd --create-home --home-dir "$USER_HOME" --shell /bin/bash "$USER_NAME"
+  # The Shell tab's Terminal mode asks for this password (TERMINAL_AUTH=os).
+  if confirm "Set an OS password for $USER_NAME now (needed by the Shell tab's Terminal)?"; then
+    run passwd "$USER_NAME"
+  else
+    say "No password set. Set one later with: sudo passwd $USER_NAME"
+  fi
+fi
+
+if [ "$existing_user" != "$USER_NAME" ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  [dry-run] write $DROPIN with User=$USER_NAME"
+  else
+    mkdir -p "$DROPIN_DIR"
+    printf '# Written by linkcli-setup. Change the user here, then:\n#   sudo systemctl daemon-reload && sudo systemctl restart linkcli-server\n[Service]\nUser=%s\n' "$USER_NAME" > "$DROPIN"
+  fi
+fi
+
+# ---------------------------------------------------------------- PATH
+# The Shell tab's terminal is a non-login shell, which reads ~/.bashrc but
+# not ~/.profile, so the per-user tool directories go in ~/.bashrc, ahead of
+# its "not interactive: stop here" line so scripts see them too.
+if [ "$EDIT_PATH" -eq 1 ]; then
+  step "PATH in ~$USER_NAME/.bashrc"
+  BASHRC="$USER_HOME/.bashrc"
+  if grep -qF '# >>> linkcli PATH >>>' "$BASHRC" 2>/dev/null; then
+    say "Already there."
+  elif [ "$DRY_RUN" -eq 1 ]; then
+    say "  [dry-run] add ~/.local/bin and ~/bin to PATH at the top of $BASHRC"
+  else
+    block='# >>> linkcli PATH >>> (added by linkcli-setup; remove the whole block to undo)
+for _linkcli_dir in "$HOME/bin" "$HOME/.local/bin"; do
+  case ":$PATH:" in *":$_linkcli_dir:"*) ;; *) [ -d "$_linkcli_dir" ] && PATH="$_linkcli_dir:$PATH" ;; esac
+done
+unset _linkcli_dir
+export PATH
+# <<< linkcli PATH <<<
+'
+    tmp="$(mktemp)"
+    { printf '%s\n' "$block"; cat "$BASHRC" 2>/dev/null || true; } > "$tmp"
+    install -m 0644 -o "$USER_NAME" -g "$(id -gn "$USER_NAME")" "$tmp" "$BASHRC"
+    rm -f "$tmp"
+    say "Added ~/.local/bin and ~/bin to PATH in $BASHRC."
+  fi
+  if [ "$DRY_RUN" -eq 0 ]; then
+    install -d -o "$USER_NAME" -g "$(id -gn "$USER_NAME")" "$USER_HOME/.local" "$USER_HOME/.local/bin"
+  fi
+fi
+
+# ---------------------------------------------------------------- tools
+step "Agent CLIs"
+ask TOOLS "CLIs to install for $USER_NAME (claude,codex,opencode or none)" "claude"
+if [ "$TOOLS" != "none" ]; then
+  ensure_packages curl git
+  IFS=',' read -r -a tool_list <<< "$TOOLS"
+  for tool in "${tool_list[@]}"; do
+    tool="$(printf '%s' "$tool" | tr -d ' ')"
+    [ -n "$tool" ] || continue
+    if [ -x "$USER_HOME/.local/bin/$tool" ]; then
+      say "$tool: already installed ($USER_HOME/.local/bin/$tool)."
+      continue
+    fi
+    case "$tool" in
+      # Official installers; each puts its command in ~/.local/bin, one of the
+      # places the service looks (see /usr/lib/linkcli/linkcli-service).
+      claude) say "Installing Claude Code (about 200 MB, no progress shown)..."
+              as_user 'curl -fsSL https://claude.ai/install.sh | bash' ;;
+      codex)  say "Installing Codex CLI..."
+              as_user 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' ;;
+      opencode) say "Installing OpenCode..."
+              as_user 'curl -fsSL https://opencode.ai/install | OPENCODE_INSTALL_DIR="$HOME/.local/bin" bash' ;;
+      *) warn "unknown tool '$tool' skipped (choose from claude, codex, opencode)" ;;
+    esac
+  done
+fi
+
+# ---------------------------------------------------------------- port / host
+step "Port and address"
+ask PORT "Port to listen on" "$(current_setting SERVER_PORT || true)"
+[ -n "$PORT" ] || PORT=3001
+[[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "invalid port: $PORT"
+default_host="$(current_setting HOST || true)"
+ask HOST_ADDR "Address to listen on (0.0.0.0 = all, 127.0.0.1 = this machine only)" "${default_host:-0.0.0.0}"
+set_setting SERVER_PORT "$PORT"
+set_setting HOST "$HOST_ADDR"
+
+# Ports below 1024 (e.g. 443, which Cloudflare's proxy forwards) need the
+# bind capability, since the service runs as a normal user.
+PORT_DROPIN="$DROPIN_DIR/low-port.conf"
+if [ "$PORT" -lt 1024 ]; then
+  say "Port $PORT is below 1024: letting the service bind it ($PORT_DROPIN)."
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  [dry-run] write $PORT_DROPIN with AmbientCapabilities=CAP_NET_BIND_SERVICE"
+  else
+    mkdir -p "$DROPIN_DIR"
+    printf '# Written by linkcli-setup: SERVER_PORT is below 1024.\n[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n' > "$PORT_DROPIN"
+  fi
+elif [ -f "$PORT_DROPIN" ]; then
+  run rm -f "$PORT_DROPIN"
+fi
+
+# ---------------------------------------------------------------- HTTPS
+step "HTTPS certificate"
+if [ -z "$TLS_MODE" ]; then
+  if [ -n "$(current_setting HTTPS_CERT_FILE || true)" ]; then default_tls=keep
+  elif [ -n "$DOMAIN" ]; then default_tls=acme-cf
+  else default_tls=self; fi
+  ask TLS_MODE "Certificate: keep, self (local CA), acme-cf (Let's Encrypt via Cloudflare DNS), files" "$default_tls"
+fi
+
+case "$TLS_MODE" in
+  keep) say "Keeping the current certificate settings." ;;
+  self)
+    unset_setting HTTPS_CERT_FILE
+    unset_setting HTTPS_KEY_FILE
+    say "Using the generated local CA. Import ~$USER_NAME/.linkcli/tls/ca.crt on each device once."
+    ;;
+  files)
+    ask CERT_FILE "Full-chain certificate file" ""
+    ask KEY_FILE "Private key file" ""
+    [ -n "$CERT_FILE" ] && [ -n "$KEY_FILE" ] || die "--tls files needs --cert-file and --key-file"
+    if [ "$DRY_RUN" -eq 0 ]; then
+      [ -r "$CERT_FILE" ] && [ -r "$KEY_FILE" ] || die "cannot read $CERT_FILE or $KEY_FILE"
+      runuser -u "$USER_NAME" -- test -r "$KEY_FILE" ||
+        warn "$USER_NAME cannot read $KEY_FILE; e.g. chgrp $(id -gn "$USER_NAME") $KEY_FILE && chmod 640 $KEY_FILE (and every directory above it must be enterable)"
+    fi
+    set_setting HTTPS_CERT_FILE "$CERT_FILE"
+    set_setting HTTPS_KEY_FILE "$KEY_FILE"
+    ;;
+  acme-cf)
+    ask DOMAIN "Domain name (its DNS must be on Cloudflare)" ""
+    [ -n "$DOMAIN" ] || die "--tls acme-cf needs --domain"
+    if [ -n "$CF_ENV_FILE" ]; then
+      [ -r "$CF_ENV_FILE" ] || die "cannot read $CF_ENV_FILE"
+      # Only the expected keys; the file is not executed.
+      while IFS='=' read -r key value; do
+        value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
+        case "$key" in CF_Token|CF_Account_ID|CF_Zone_ID) export "$key=$value" ;; esac
+      done < <(grep -E '^(CF_Token|CF_Account_ID|CF_Zone_ID)=' "$CF_ENV_FILE")
+    fi
+    ACME="/root/.acme.sh/acme.sh"
+    if [ -z "${CF_Token:-}" ] && [ -f /root/.acme.sh/account.conf ] && grep -q '^SAVED_CF_Token=' /root/.acme.sh/account.conf; then
+      say "Using the Cloudflare token acme.sh saved earlier."
+    else
+      ask_secret CF_Token "Cloudflare API token (Zone:DNS:Edit)"
+      [ -n "${CF_Token:-}" ] || die "no Cloudflare token: set CF_Token, use --cf-env-file, or run in a terminal"
+      export CF_Token
+      [ -n "${CF_Account_ID:-}${CF_Zone_ID:-}" ] || { ask CF_Account_ID "Cloudflare account ID (optional)" ""; [ -n "$CF_Account_ID" ] && export CF_Account_ID; }
+    fi
+    if [ ! -x "$ACME" ]; then
+      ensure_packages curl
+      say "Installing acme.sh for root..."
+      if [ "$DRY_RUN" -eq 1 ]; then
+        say "  [dry-run] curl -fsSL https://get.acme.sh | sh -s email=${ACME_EMAIL:-<none>}"
+      else
+        (cd /root && curl -fsSL https://get.acme.sh | sh -s ${ACME_EMAIL:+email="$ACME_EMAIL"})
+      fi
+    fi
+    run "$ACME" --set-default-ca --server letsencrypt
+    say "Requesting a certificate for $DOMAIN (DNS check, about a minute)..."
+    if [ "$DRY_RUN" -eq 1 ]; then
+      say "  [dry-run] $ACME --issue --dns dns_cf -d $DOMAIN --keylength ec-384"
+    else
+      rc=0
+      "$ACME" --issue --dns dns_cf -d "$DOMAIN" --keylength ec-384 || rc=$?
+      # 2 = already issued and not due for renewal.
+      [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || die "acme.sh could not issue a certificate for $DOMAIN (exit $rc)"
+    fi
+    group="$( [ "$DRY_RUN" -eq 1 ] && echo "$USER_NAME" || id -gn "$USER_NAME")"
+    run install -d -m 0755 "$TLS_DIR"
+    # LinkCli re-reads renewed files within an hour; the reload command only
+    # keeps the key readable by the service user.
+    run "$ACME" --install-cert -d "$DOMAIN" --ecc \
+      --fullchain-file "$TLS_DIR/fullchain.pem" --key-file "$TLS_DIR/privkey.pem" \
+      --reloadcmd "chgrp $group $TLS_DIR/privkey.pem && chmod 640 $TLS_DIR/privkey.pem"
+    set_setting HTTPS_CERT_FILE "$TLS_DIR/fullchain.pem"
+    set_setting HTTPS_KEY_FILE "$TLS_DIR/privkey.pem"
+    hosts="$(current_setting HTTPS_HOSTS || true)"
+    case ",$hosts," in *",$DOMAIN,"*) ;; *) set_setting HTTPS_HOSTS "${hosts:+$hosts,}$DOMAIN" ;; esac
+    ;;
+  *) die "unknown --tls mode: $TLS_MODE (keep, self, acme-cf, files)" ;;
+esac
+
+# ---------------------------------------------------------------- firewall
+if [ "$FIREWALL" -eq 1 ] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+  step "Firewall"
+  say "ufw is active: allowing $PORT/tcp."
+  run ufw allow "$PORT/tcp"
+fi
+
+# ---------------------------------------------------------------- start
+step "Start"
+run systemctl daemon-reload
+if systemctl is-active --quiet "$UNIT" 2>/dev/null; then
+  run systemctl restart "$UNIT"
+else
+  run systemctl enable --now "$UNIT"
+fi
+
+base="$(current_setting BASE_PATH || true)"
+[ -n "$base" ] || base=/linkcli
+[ "$base" = "/" ] && base=""
+scheme=https
+[ "$(current_setting HTTPS || true)" = "false" ] && scheme=http
+local_url="$scheme://127.0.0.1:$PORT$base"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "  [dry-run] wait for $local_url/health"
+else
+  up=0
+  for _ in $(seq 1 60); do
+    if curl -fsk --max-time 2 "$local_url/health" >/dev/null 2>&1; then up=1; break; fi
+    sleep 1
+  done
+  if [ "$up" -eq 0 ]; then
+    warn "the service did not answer on $local_url within 60 s. Check: journalctl -u linkcli-server -n 50"
+    exit 1
+  fi
+  say "LinkCli answers on $local_url"
+fi
+
+# ---------------------------------------------------------------- web login
+json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+if [ "$DRY_RUN" -eq 0 ] && curl -fsk "$local_url/api/auth/status" 2>/dev/null | grep -q '"needsSetup":true'; then
+  step "Web login"
+  if [ -z "$ADMIN_NAME" ] && [ "$INTERACTIVE" -eq 1 ]; then
+    ask ADMIN_NAME "Create the web login now: user name (empty = the first visitor creates it)" ""
+  fi
+  if [ -n "$ADMIN_NAME" ]; then
+    ADMIN_PASSWORD="${LINKCLI_ADMIN_PASSWORD:-}"
+    ask_secret ADMIN_PASSWORD "Password for $ADMIN_NAME (at least 6 characters)"
+    [ -n "$ADMIN_PASSWORD" ] || die "no password: set LINKCLI_ADMIN_PASSWORD or run in a terminal"
+    body="$(printf '{"username":"%s","password":"%s"}' "$(json_escape "$ADMIN_NAME")" "$(json_escape "$ADMIN_PASSWORD")")"
+    # The body goes over stdin so the password never appears in `ps`.
+    if printf '%s' "$body" | curl -fsk -H 'Content-Type: application/json' --data-binary @- \
+         "$local_url/api/auth/register" >/dev/null; then
+      say "Web login $ADMIN_NAME created."
+    else
+      warn "could not create the web login; create it on the page instead"
+    fi
+  else
+    warn "no web login yet: whoever opens the page first creates it. Open it now."
+  fi
+fi
+
+# ---------------------------------------------------------------- summary
+step "Done"
+public_host="${DOMAIN:-$(hostname -f 2>/dev/null || hostname)}"
+say "Open: $scheme://$public_host:$PORT$base/"
+if [ -n "$DOMAIN" ] && [[ "$CF_HTTPS_PORTS" != *" $PORT "* ]]; then
+  say "Note: if $DOMAIN is proxied by Cloudflare (orange cloud), only ports 443, 2053, 2083, 2087,"
+  say "      2096 and 8443 get through; use one of them or set the record to DNS only (grey cloud)."
+fi
+if [ "$DRY_RUN" -eq 0 ] && [ ! -e "$USER_HOME/.claude/.credentials.json" ] && [ ! -e "$USER_HOME/.claude.json" ]; then
+  say "Claude login: in the page, open the Shell tab (Terminal), run 'claude' and log in once."
+fi
+say "Settings: $SETTINGS   Status: systemctl status linkcli-server"
