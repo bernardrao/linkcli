@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import type { AppTab, ServerEvent } from '@/shared/types';
+import type { buildClaudeToolPermissionEntry as BuildClaudeToolPermissionEntry } from '@/modules/chat';
 
 /**
  * A question or tool permission waiting in a session nobody is looking at (or
@@ -27,6 +28,22 @@ vi.mock('@/modules/project-workspace/context/ProjectsStateContext', () => ({
     projects: [{ name: 'p', displayName: 'Demo', sessions: [{ id: 's1', summary: 'Fix the build' }] }],
   }),
 }));
+
+const sendMessage = vi.fn();
+vi.mock('@/shared/context/WebSocketContext', () => ({
+  useWebSocket: () => ({ sendMessage }),
+}));
+
+const grantClaudeToolPermission = vi.fn();
+vi.mock('@/modules/chat', async () => {
+  const permissions = await vi.importActual<{ buildClaudeToolPermissionEntry: typeof BuildClaudeToolPermissionEntry }>(
+    '@/modules/chat/utils/chatPermissions',
+  );
+  return {
+    buildClaudeToolPermissionEntry: permissions.buildClaudeToolPermissionEntry,
+    grantClaudeToolPermission: (entry: string) => grantClaudeToolPermission(entry),
+  };
+});
 
 const { PendingInputProvider } = await import('@/modules/project-workspace/context/PendingInputContext');
 const { default: PendingInputAlerts } = await import('@/modules/project-workspace/PendingInputAlerts');
@@ -77,6 +94,8 @@ vi.mock('@/modules/plugins', () => ({
 beforeEach(() => {
   listeners = [];
   navigate.mockReset();
+  sendMessage.mockReset();
+  grantClaudeToolPermission.mockReset();
   mainState.activeTab = 'shell';
   mainState.selectedSession = { id: 's1' };
   mainState.routeSessionId = 's1';
@@ -111,10 +130,10 @@ test('a request in another session navigates there; "Later" hides it but keeps t
   ] });
   // s1 is on screen in Chat, where its own answer UI is showing.
   assert.equal(alertCount(), 1);
-  assert.ok(screen.getByText('wants permission to use Bash'));
+  assert.ok(screen.getByText('Run a command'));
   assert.equal(badgeText(), '1');
 
-  fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
   assert.deepEqual(navigate.mock.calls, [['/session/s2']]);
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Later' })[0]);
@@ -144,4 +163,113 @@ test('a reconnect drops the list until the server snapshot refills it', () => {
   assert.equal(alertCount(), 0);
   emit({ kind: 'input_pending_snapshot', items: [{ requestId: 'r2', sessionId: 's2', provider: 'claude', toolName: 'Bash' }] });
   assert.equal(alertCount(), 1);
+});
+
+test('a permission says what it will do and is answered in place', () => {
+  render(app());
+  emit({
+    kind: 'input_pending',
+    requestId: 'r1',
+    sessionId: 's1',
+    provider: 'claude',
+    toolName: 'Bash',
+    input: { command: 'git status --short', description: 'Show changed files' },
+    inputTruncated: false,
+    reason: 'Let me see what is uncommitted.',
+  });
+  assert.ok(screen.getByText('Agent: Let me see what is uncommitted.'));
+  assert.ok(screen.getByText('Show changed files'));
+  assert.ok(screen.getByText('git status --short'));
+  assert.ok(screen.getByText('Always allow covers: Bash(git status:*)'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
+  assert.deepEqual(grantClaudeToolPermission.mock.calls, [['Bash(git status:*)']]);
+  assert.deepEqual(sendMessage.mock.calls, [[{
+    type: 'chat.permission-response',
+    requestId: 'r1',
+    allow: true,
+    rememberEntry: 'Bash(git status:*)',
+  }]]);
+  // Answered: gone from the pop-up; the badge waits for the server to clear it.
+  assert.equal(alertCount(), 0);
+});
+
+test('deny and allow once send their answers', () => {
+  render(app());
+  emit({ kind: 'input_pending', requestId: 'r1', sessionId: 's1', provider: 'claude', toolName: 'Edit', input: { file_path: '/src/a.ts' }, inputTruncated: false });
+  emit({ kind: 'input_pending', requestId: 'r2', sessionId: 's2', provider: 'claude', toolName: 'Write', input: { file_path: '/src/b.ts' }, inputTruncated: false });
+  assert.ok(screen.getByText('/src/a.ts'));
+  assert.ok(screen.getByText('Write a file'));
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Deny' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+  assert.deepEqual(sendMessage.mock.calls.map(([message]) => [message.requestId, message.allow]), [['r1', false], ['r2', true]]);
+  assert.equal(alertCount(), 0);
+});
+
+test('OpenCode\'s "Always allow" approves its own patterns', () => {
+  render(app());
+  emit({
+    kind: 'input_pending',
+    requestId: 'r1',
+    sessionId: 's1',
+    provider: 'opencode',
+    toolName: 'bash',
+    input: { command: 'npm test', patterns: ['npm test'] },
+    context: { patterns: ['npm test'], always: ['npm *'] },
+    inputTruncated: false,
+  });
+  assert.ok(screen.getByText('npm test'));
+  fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
+  assert.equal(grantClaudeToolPermission.mock.calls.length, 0);
+  assert.equal(sendMessage.mock.calls[0][0].rememberEntry, 'always');
+});
+
+test('a single question offers its options as buttons', () => {
+  render(app());
+  const question = { question: 'Which database?', options: [{ label: 'SQLite' }, { label: 'Postgres' }] };
+  emit({
+    kind: 'input_pending',
+    requestId: 'r1',
+    sessionId: 's1',
+    provider: 'claude',
+    toolName: 'AskUserQuestion',
+    input: { questions: [question] },
+    inputTruncated: false,
+  });
+  assert.ok(screen.getByText('Which database?'));
+  fireEvent.click(screen.getByRole('button', { name: 'Postgres' }));
+  assert.deepEqual(sendMessage.mock.calls[0][0].updatedInput, {
+    questions: [question],
+    answers: { 'Which database?': 'Postgres' },
+  });
+});
+
+test('a multi-select or cut question is answered in the chat instead', () => {
+  render(app());
+  emit({
+    kind: 'input_pending',
+    requestId: 'r1',
+    sessionId: 's1',
+    provider: 'claude',
+    toolName: 'AskUserQuestion',
+    input: { questions: [{ question: 'Which ones?', multiSelect: true, options: [{ label: 'A' }, { label: 'B' }] }] },
+    inputTruncated: false,
+  });
+  assert.equal(screen.queryByRole('button', { name: 'A' }), null);
+  assert.ok(screen.getByRole('button', { name: 'Go' }));
+});
+
+test('a plan can be approved or sent back for revision in place', () => {
+  render(app());
+  emit({ kind: 'input_pending', requestId: 'r1', sessionId: 's1', provider: 'claude', toolName: 'ExitPlanMode', input: { plan: '1. Add the table' }, inputTruncated: false });
+  emit({ kind: 'input_pending', requestId: 'r2', sessionId: 's2', provider: 'claude', toolName: 'ExitPlanMode', input: { plan: '1. Drop it' }, inputTruncated: false });
+  assert.ok(screen.getByText('1. Add the table'));
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Build it' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Revise' }));
+  assert.deepEqual(sendMessage.mock.calls.map(([message]) => [message.requestId, message.allow, message.message]), [
+    ['r1', true, undefined],
+    ['r2', false, 'User asked to revise the plan'],
+  ]);
 });

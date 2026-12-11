@@ -14,6 +14,11 @@ function readItem(value: unknown): PendingInputItem | null {
     sessionId: record.sessionId,
     provider: typeof record.provider === 'string' ? record.provider : '',
     toolName: typeof record.toolName === 'string' ? record.toolName : '',
+    input: record.input ?? null,
+    context: record.context ?? null,
+    // Older servers send no input at all; treat that as cut too.
+    inputTruncated: record.inputTruncated !== false,
+    reason: typeof record.reason === 'string' && record.reason.trim() ? record.reason.trim() : null,
   };
 }
 

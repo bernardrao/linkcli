@@ -3,13 +3,19 @@ import { BellRing, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { NavigateFunction } from 'react-router-dom';
 
-import { MCP_ELICITATION_TOOL_NAME } from '@/shared/constants';
+import { useWebSocket } from '@/shared/context/WebSocketContext';
 import type { AppTab, PendingInputItem, Project } from '@/shared/types';
+import { buildClaudeToolPermissionEntry, grantClaudeToolPermission } from '@/modules/chat';
 import {
   useOptionalProjectActions,
   useProjectMainState,
 } from '@/modules/project-workspace/context/ProjectsStateContext';
 import { usePendingInputs } from '@/modules/project-workspace/context/PendingInputContext';
+import {
+  getPendingInputKind,
+  readQuestions,
+  summarizePendingInput,
+} from '@/modules/project-workspace/utils/pendingInputSummary';
 
 const MAX_VISIBLE_ALERTS = 3;
 
@@ -37,20 +43,64 @@ function findSessionTitle(projects: Project[] | undefined, sessionId: string): s
   return null;
 }
 
+type PermissionDecision = {
+  allow: boolean;
+  message?: string;
+  rememberEntry?: string | null;
+  updatedInput?: unknown;
+};
+
+const readAlwaysPatterns = (context: unknown): string[] | null => {
+  const value = context && typeof context === 'object' ? (context as Record<string, unknown>).always : undefined;
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : null;
+};
+
+const wantsLabelLists = (context: unknown): boolean =>
+  Boolean(context && typeof context === 'object'
+    && (context as Record<string, unknown>).answerFormat === 'label-lists');
+
+/**
+ * What "Always allow" remembers for a request: OpenCode's own `always`
+ * patterns, or for Claude an allow rule (`Bash(git status:*)`, `Edit`) that
+ * is also saved in the Claude settings, as the chat's banner does. Null when
+ * the request cannot be remembered.
+ */
+function readAlwaysRule(item: PendingInputItem): { label: string; rememberEntry: string; saveClaudeRule: boolean } | null {
+  const always = readAlwaysPatterns(item.context);
+  if (always) {
+    return always.length > 0 ? { label: always.join(', '), rememberEntry: 'always', saveClaudeRule: false } : null;
+  }
+  if (item.provider !== 'claude') {
+    return null;
+  }
+  const entry = buildClaudeToolPermissionEntry(item.toolName, item.input);
+  return entry ? { label: entry, rememberEntry: entry, saveClaudeRule: true } : null;
+}
+
+const buttonBase = 'rounded-md px-3 py-1.5 text-xs font-medium transition-colors';
+const primaryButton = `${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`;
+const outlineButton = `${buttonBase} border border-border text-foreground hover:bg-muted`;
+const quietButton = `${buttonBase} font-normal text-muted-foreground hover:bg-muted hover:text-foreground`;
+
 /**
  * Rendered by ProjectWorkspaceShell over the whole workspace: a pop-up for each
  * request a session is waiting on that is not on screen (another session, or
- * the Shell/Files/Git tab), so it is not missed. "Go" opens that session's
- * chat, where it is answered; "Later" hides that one request from the pop-up
- * (the Chat tab keeps its badge until it is answered).
+ * the Shell/Files/Git tab), so it is not missed. It says roughly what the
+ * agent wants to do (Bash's own description and the command, the file path,
+ * the URL) with what the agent said just before asking, and offers the
+ * answers in place: Allow once / Always allow / Deny for a tool permission,
+ * Build / Revise for a plan, the options of a single single-choice question. "Open" goes to the
+ * session's chat for anything richer; "Later" hides that one request from the
+ * pop-up (the Chat tab keeps its badge until it is answered).
  */
 export default function PendingInputAlerts({ navigate }: { navigate: NavigateFunction }) {
   const { t } = useTranslation('common');
+  const { sendMessage } = useWebSocket();
   const { activeTab, setActiveTab, selectedSession, routeSessionId } = useProjectMainState();
   const viewedSessionId = selectedSession?.id ?? routeSessionId;
   const unseen = filterUnseenPendingInputs(usePendingInputs(), activeTab, viewedSessionId);
   const projectActions = useOptionalProjectActions();
-  // Requests the user put off with "Later"; they stay badged but stop popping up.
+  // Requests put off with "Later" or answered here; the server clears answered ones.
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const visible = unseen.filter((item) => !dismissedIds.has(item.requestId));
@@ -58,24 +108,122 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
     return null;
   }
 
+  const dismiss = (item: PendingInputItem) => {
+    setDismissedIds((previous) => new Set(previous).add(item.requestId));
+  };
   const goTo = (item: PendingInputItem) => {
     if (item.sessionId !== viewedSessionId) {
       navigate(`/session/${item.sessionId}`);
     }
     setActiveTab('chat');
   };
-  const dismiss = (item: PendingInputItem) => {
-    setDismissedIds((previous) => new Set(previous).add(item.requestId));
+  const answer = (item: PendingInputItem, decision: PermissionDecision) => {
+    sendMessage({ type: 'chat.permission-response', requestId: item.requestId, ...decision });
+    dismiss(item);
   };
 
-  const describe = (item: PendingInputItem) => {
-    if (item.toolName === 'AskUserQuestion') {
-      return t('inputAlert.question', { defaultValue: 'has a question for you' });
+  const renderActions = (item: PendingInputItem) => {
+    const kind = getPendingInputKind(item);
+    const openButton = (primary: boolean) => (
+      <button type="button" onClick={() => goTo(item)} className={primary ? primaryButton : quietButton}>
+        {t(primary ? 'inputAlert.go' : 'inputAlert.open', { defaultValue: primary ? 'Go' : 'Open' })}
+      </button>
+    );
+    const laterButton = (
+      <button type="button" onClick={() => dismiss(item)} className={quietButton}>
+        {t('inputAlert.later', { defaultValue: 'Later' })}
+      </button>
+    );
+
+    if (kind === 'permission') {
+      const always = readAlwaysRule(item);
+      return (
+        <>
+          <button type="button" onClick={() => answer(item, { allow: true })} className={primaryButton}>
+            {t('inputAlert.allowOnce', { defaultValue: 'Allow once' })}
+          </button>
+          {always && (
+            <button
+              type="button"
+              title={always.label}
+              onClick={() => {
+                if (always.saveClaudeRule) {
+                  grantClaudeToolPermission(always.rememberEntry);
+                }
+                answer(item, { allow: true, rememberEntry: always.rememberEntry });
+              }}
+              className={outlineButton}
+            >
+              {t('inputAlert.alwaysAllow', { defaultValue: 'Always allow' })}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => answer(item, { allow: false, message: t('inputAlert.denied', { defaultValue: 'User denied tool use' }) })}
+            className={outlineButton}
+          >
+            {t('inputAlert.deny', { defaultValue: 'Deny' })}
+          </button>
+          {laterButton}
+          {openButton(false)}
+        </>
+      );
     }
-    if (item.toolName === MCP_ELICITATION_TOOL_NAME) {
-      return t('inputAlert.elicitation', { defaultValue: 'needs information from you' });
+
+    if (kind === 'plan') {
+      // The same answers as the plan card in the chat (Build / Revise).
+      return (
+        <>
+          <button type="button" onClick={() => answer(item, { allow: true })} className={primaryButton}>
+            {t('inputAlert.approvePlan', { defaultValue: 'Build it' })}
+          </button>
+          <button
+            type="button"
+            onClick={() => answer(item, { allow: false, message: t('inputAlert.revisePlanMessage', { defaultValue: 'User asked to revise the plan' }) })}
+            className={outlineButton}
+          >
+            {t('inputAlert.revisePlan', { defaultValue: 'Revise' })}
+          </button>
+          {laterButton}
+          {openButton(false)}
+        </>
+      );
     }
-    return t('inputAlert.permission', { defaultValue: 'wants permission to use {{tool}}', tool: item.toolName || 'a tool' });
+
+    const questions = readQuestions(item);
+    const [question] = questions;
+    if (kind === 'question' && !item.inputTruncated && questions.length === 1 && !question.multiSelect && question.options.length > 0) {
+      const pick = (label: string) => {
+        const updatedInput = wantsLabelLists(item.context)
+          ? { answers: [[label]] }
+          : { ...(item.input as Record<string, unknown>), answers: { [question.question]: label } };
+        answer(item, { allow: true, updatedInput });
+      };
+      return (
+        <>
+          {question.options.map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              title={option.description}
+              onClick={() => pick(option.label)}
+              className={outlineButton}
+            >
+              {option.label}
+            </button>
+          ))}
+          {laterButton}
+          {openButton(false)}
+        </>
+      );
+    }
+
+    return (
+      <>
+        {openButton(true)}
+        {laterButton}
+      </>
+    );
   };
 
   return (
@@ -84,46 +232,54 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
       role="region"
       aria-label={t('inputAlert.region', { defaultValue: 'Waiting for your input' })}
     >
-      {visible.slice(0, MAX_VISIBLE_ALERTS).map((item) => (
-        <div
-          key={item.requestId}
-          role="alert"
-          className="animate-in fade-in-0 slide-in-from-top-2 pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border border-amber-500/40 bg-card/95 p-3 shadow-lg backdrop-blur"
-        >
-          <BellRing className="mt-0.5 h-4 w-4 shrink-0 animate-pulse text-amber-500" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">{t('inputAlert.title', { defaultValue: 'Waiting for your input' })}</p>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground" title={findSessionTitle(projectActions?.projects, item.sessionId) ?? undefined}>
-              {findSessionTitle(projectActions?.projects, item.sessionId) ?? t('inputAlert.aSession', { defaultValue: 'A session' })}
-            </p>
-            <p className="mt-0.5 text-xs text-foreground/80">{describe(item)}</p>
-            <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => goTo(item)}
-                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                {t('inputAlert.go', { defaultValue: 'Go' })}
-              </button>
-              <button
-                type="button"
-                onClick={() => dismiss(item)}
-                className="rounded-md px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                {t('inputAlert.later', { defaultValue: 'Later' })}
-              </button>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => dismiss(item)}
-            aria-label={t('inputAlert.later', { defaultValue: 'Later' })}
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+      {visible.slice(0, MAX_VISIBLE_ALERTS).map((item) => {
+        const sessionTitle = findSessionTitle(projectActions?.projects, item.sessionId);
+        const summary = summarizePendingInput(item, t);
+        const always = getPendingInputKind(item) === 'permission' ? readAlwaysRule(item) : null;
+        return (
+          <div
+            key={item.requestId}
+            role="alert"
+            className="animate-in fade-in-0 slide-in-from-top-2 pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border border-amber-500/40 bg-card/95 p-3 shadow-lg backdrop-blur"
           >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      ))}
+            <BellRing className="mt-0.5 h-4 w-4 shrink-0 animate-pulse text-amber-500" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-foreground">{t('inputAlert.title', { defaultValue: 'Waiting for your input' })}</p>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground" title={sessionTitle ?? undefined}>
+                {sessionTitle ?? t('inputAlert.aSession', { defaultValue: 'A session' })}
+                {item.toolName && getPendingInputKind(item) === 'permission' && (
+                  <span className="ml-1">· {item.toolName}</span>
+                )}
+              </p>
+              <p className="mt-1.5 text-sm text-foreground">{summary.action}</p>
+              {item.reason && item.reason !== summary.action && (
+                <p className="mt-1 line-clamp-3 text-xs italic text-muted-foreground" title={item.reason}>
+                  {t('inputAlert.reason', { defaultValue: 'Agent: {{reason}}', reason: item.reason })}
+                </p>
+              )}
+              {summary.detail && (
+                <pre title={summary.detail} className="mt-1 line-clamp-4 max-h-24 overflow-hidden whitespace-pre-wrap break-all rounded-md bg-muted/60 px-2 py-1 font-mono text-[11px] text-foreground/80">
+                  {summary.detail}
+                </pre>
+              )}
+              {always && (
+                <p className="mt-1 truncate text-[11px] text-muted-foreground" title={always.label}>
+                  {t('inputAlert.alwaysCovers', { defaultValue: 'Always allow covers: {{rule}}', rule: always.label })}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-2">{renderActions(item)}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => dismiss(item)}
+              aria-label={t('inputAlert.later', { defaultValue: 'Later' })}
+              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      })}
       {visible.length > MAX_VISIBLE_ALERTS && (
         <p className="pointer-events-auto rounded-full bg-card/95 px-3 py-1 text-xs text-muted-foreground shadow">
           {t('inputAlert.more', { defaultValue: '+{{count}} more', count: visible.length - MAX_VISIBLE_ALERTS })}

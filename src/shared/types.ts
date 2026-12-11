@@ -264,14 +264,22 @@ export type SessionActivitySnapshot = {
  * A request one of the user's sessions is waiting on (a tool permission,
  * AskUserQuestion, an MCP elicitation), as announced to every open page by
  * the server's `input_pending` frames. Used by the project-workspace module
- * for the header badge and the "needs your input" pop-up; the answer itself
- * is still given in that session's chat.
+ * for the header badge and the "needs your input" pop-up, which says what the
+ * agent wants to do and can answer simple requests in place.
  */
 export type PendingInputItem = {
   requestId: string;
   sessionId: string;
   provider: string;
   toolName: string;
+  /** The tool input; long strings may be cut (see `inputTruncated`). */
+  input: unknown;
+  /** Provider extras: OpenCode's `patterns`/`always`, a question's `answerFormat`. */
+  context: unknown;
+  /** The server cut `input`; it must not be sent back as an answer's updatedInput. */
+  inputTruncated: boolean;
+  /** What the agent said just before asking, which usually says why; null when nothing. */
+  reason: string | null;
 };
 
 /**

@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { NormalizedMessage } from '@/shared/types.js';
 import {
+  findRequestReason,
   resetPendingInputs,
   sendPendingInputSnapshot,
   trackPendingInput,
@@ -47,8 +48,9 @@ test('a permission request is announced to every page, and its answer clears it'
       assert.equal(frame.requestId, 'r1');
       assert.equal(frame.sessionId, 's1');
       assert.equal(frame.toolName, 'Bash');
-      // Only the fact of the request goes to everyone, never its content.
-      assert.equal(frame.input, undefined);
+      // The input goes along, so the pop-up can say what the agent wants to do.
+      assert.deepEqual(frame.input, { command: 'rm -rf /' });
+      assert.equal(frame.inputTruncated, false);
     }
 
     trackPendingInput(event({ kind: 'permission_resolved', sessionId: 's1', requestId: 'r1' }));
@@ -115,4 +117,61 @@ test('other events, and requests without ids, are ignored', () => {
     trackPendingInput(event({ kind: 'permission_request', requestId: 'r1', toolName: 'Bash' }));
     assert.equal(other.frames.length, 0);
   });
+});
+
+test('a large input is broadcast with its long strings cut, and says so', () => {
+  withClients((_watcher, other) => {
+    const content = 'x'.repeat(40_000);
+    trackPendingInput(event({
+      kind: 'permission_request',
+      sessionId: 's1',
+      requestId: 'r1',
+      toolName: 'Write',
+      input: { file_path: '/tmp/big.txt', content },
+      context: { patterns: ['/tmp/big.txt'] },
+    }));
+
+    const [frame] = other.frames;
+    const input = frame.input as { file_path: string; content: string };
+    assert.equal(frame.inputTruncated, true);
+    assert.equal(input.file_path, '/tmp/big.txt');
+    assert.ok(input.content.length < 2_100);
+    assert.deepEqual(frame.context, { patterns: ['/tmp/big.txt'] });
+  });
+});
+
+test('a request carries what the agent said just before it', () => {
+  withClients((_watcher, other) => {
+    const earlier = [
+      event({ kind: 'text', role: 'user', content: 'fix the build' }),
+      event({ kind: 'text', role: 'assistant', content: 'The build fails on a missing import. Let me check what changed.' }),
+      event({ kind: 'thinking', content: '...' }),
+      event({ kind: 'tool_use', toolName: 'Bash' }),
+    ];
+    trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r1', toolName: 'Bash' }), earlier);
+    assert.equal(other.frames[0].reason, 'The build fails on a missing import. Let me check what changed.');
+  });
+});
+
+test('the reason is found in streamed pieces, and not across a tool result', () => {
+  assert.equal(findRequestReason([
+    event({ kind: 'stream_delta', content: 'Now I will ' }),
+    event({ kind: 'stream_delta', content: 'edit the config.' }),
+    event({ kind: 'stream_end' }),
+    event({ kind: 'tool_use', toolName: 'Edit' }),
+  ]), 'Now I will edit the config.');
+
+  // What it said belongs to the previous call once that call's result is in.
+  assert.equal(findRequestReason([
+    event({ kind: 'text', role: 'assistant', content: 'Reading the file.' }),
+    event({ kind: 'tool_use', toolName: 'Read' }),
+    event({ kind: 'tool_result', content: '...' }),
+    event({ kind: 'tool_use', toolName: 'Edit' }),
+  ]), null);
+
+  assert.equal(findRequestReason([]), null);
+
+  const long = findRequestReason([event({ kind: 'text', role: 'assistant', content: `${'a'.repeat(1000)}. Then I run the tests.` })]);
+  assert.ok(long && long.length <= 402);
+  assert.ok(long?.endsWith('Then I run the tests.'));
 });

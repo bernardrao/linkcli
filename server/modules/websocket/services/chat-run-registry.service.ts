@@ -206,7 +206,8 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
   }
 
   // Every page, not only this run's subscribers, learns what is waiting for the user.
-  trackPendingInput(outbound);
+  // The events so far let a request carry what the agent said before it.
+  trackPendingInput(outbound, run.events);
 
   const size = measureEventSize(outbound);
   run.events.push(outbound);
