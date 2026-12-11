@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { getConnectableHost, normalizeLoopbackHost } from './shared/networkHosts.js'
+import { legacySafariRegex } from './scripts/vite/legacy-safari-regex.js'
 
 // The client shows the installed package version so it can be compared against the
 // version the server process is actually running. Reading package.json here and
@@ -33,7 +34,7 @@ export default defineConfig(({ command, mode }) => {
     // the server injects <base href> into index.html. The dev server has no such
     // page, so it serves from the absolute base path itself.
     base: command === 'build' ? './' : `${basePath}/`,
-    plugins: [react()],
+    plugins: [react(), legacySafariRegex()],
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version)
     },

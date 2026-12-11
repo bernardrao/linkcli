@@ -1,10 +1,14 @@
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+import { legacySafariRegex } from './scripts/vite/legacy-safari-regex.js';
+
 // The client test suite runs under jsdom because the hook and component tests
 // added alongside the state refactor rely on real effects, DOM events and
 // localStorage — none of which run under react-dom/server.
 export default defineConfig({
+  // Same dependency patch as the production build, so tests render what ships.
+  plugins: [legacySafariRegex()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -25,5 +29,8 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     restoreMocks: true,
+    // Run this dependency through the plugins above (dependencies are
+    // otherwise loaded as-is), so the patched e-mail autolink is what is tested.
+    server: { deps: { inline: [/[\\/](remark-gfm|mdast-util-gfm[^\\/]*)[\\/]/] } },
   },
 });
