@@ -16,7 +16,7 @@ import { AppError } from '@/shared/utils.js';
 
 const execFileAsync = promisify(execFile);
 
-// The registry resolves ~/.claude-code-ui/plugins when it is imported, so HOME
+// The registry resolves ~/.linkcli/plugins on first use, so HOME
 // has to point at a fixture first. Git must not borrow credentials from the
 // developer's setup either: GIT_CONFIG_GLOBAL points at a file each test
 // controls, askpass programs (an IDE terminal sets GIT_ASKPASS) are cleared, and

@@ -5,12 +5,54 @@ import os from 'os';
 
 import { spawn } from 'cross-spawn';
 
+import { getAppDataDir } from '@/shared/app-data-dir.js';
+
 import {
   createPluginGitError, createPluginGitSpawnError, getPluginGitSpawnOptions, stopPluginGitOnServerExit,
 } from './plugin-git.service.js';
 
-const PLUGINS_DIR = path.join(os.homedir(), '.claude-code-ui', 'plugins');
-const PLUGINS_CONFIG_PATH = path.join(os.homedir(), '.claude-code-ui', 'plugins.json');
+/**
+ * Plugins live in the data folder (`~/.linkcli/plugins`, `~/.linkcli/plugins.json`).
+ * They used to live in `~/.claude-code-ui`; the first call after an upgrade
+ * copies the old ones across and leaves the old folder untouched, so an older
+ * build still finds its plugins. Resolved on first use, not at import, so the
+ * data folder that `load-env.ts` settles on is the one used.
+ */
+const LEGACY_PLUGINS_HOME_NAME = '.claude-code-ui';
+let pluginPaths = null;
+
+function copyLegacyPlugins(pluginsDir, configPath) {
+  const legacyHome = path.join(os.homedir(), LEGACY_PLUGINS_HOME_NAME);
+  const legacyDir = path.join(legacyHome, 'plugins');
+  const legacyConfig = path.join(legacyHome, 'plugins.json');
+  const staging = `${pluginsDir}.copying-${process.pid}`;
+  try {
+    if (!fs.existsSync(pluginsDir) && fs.existsSync(legacyDir) && fs.readdirSync(legacyDir).length > 0) {
+      // Copy into a sibling and rename, so a copy cut short never looks complete.
+      fs.mkdirSync(path.dirname(pluginsDir), { recursive: true });
+      fs.cpSync(legacyDir, staging, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+      fs.renameSync(staging, pluginsDir);
+      console.log(`[INFO] Copied ${legacyDir} to ${pluginsDir}; the old folder is left as it was.`);
+    }
+    if (!fs.existsSync(configPath) && fs.existsSync(legacyConfig)) {
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.copyFileSync(legacyConfig, configPath);
+      fs.chmodSync(configPath, 0o600);
+    }
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    console.log(`[WARN] Could not copy plugins from ${legacyHome}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function getPluginPaths() {
+  if (!pluginPaths) {
+    const dataDir = getAppDataDir();
+    pluginPaths = { dir: path.join(dataDir, 'plugins'), config: path.join(dataDir, 'plugins.json') };
+    copyLegacyPlugins(pluginPaths.dir, pluginPaths.config);
+  }
+  return pluginPaths;
+}
 
 const REQUIRED_MANIFEST_FIELDS = ['name', 'displayName', 'entry'];
 
@@ -30,16 +72,18 @@ const ALLOWED_TYPES = ['react', 'module'];
 const ALLOWED_SLOTS = ['tab'];
 
 export function getPluginsDir() {
-  if (!fs.existsSync(PLUGINS_DIR)) {
-    fs.mkdirSync(PLUGINS_DIR, { recursive: true });
+  const { dir } = getPluginPaths();
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
-  return PLUGINS_DIR;
+  return dir;
 }
 
 export function getPluginsConfig() {
   try {
-    if (fs.existsSync(PLUGINS_CONFIG_PATH)) {
-      return JSON.parse(fs.readFileSync(PLUGINS_CONFIG_PATH, 'utf-8'));
+    const { config } = getPluginPaths();
+    if (fs.existsSync(config)) {
+      return JSON.parse(fs.readFileSync(config, 'utf-8'));
     }
   } catch {
     // Corrupted config, start fresh
@@ -48,11 +92,12 @@ export function getPluginsConfig() {
 }
 
 export function savePluginsConfig(config) {
-  const dir = path.dirname(PLUGINS_CONFIG_PATH);
+  const { config: configPath } = getPluginPaths();
+  const dir = path.dirname(configPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
-  fs.writeFileSync(PLUGINS_CONFIG_PATH, JSON.stringify(config, null, 2), { mode: 0o600 });
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
 }
 
 export function validateManifest(manifest) {

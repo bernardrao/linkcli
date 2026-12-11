@@ -613,7 +613,7 @@
   },
   "pluginSettings": {
     "title": "Plugin",
-    "description": "Perluas antarmuka dengan plugin kustom. Instal dari Git atau letakkan folder di ~/.claude-code-ui/plugins/",
+    "description": "Perluas antarmuka dengan plugin kustom. Instal dari Git atau letakkan folder di ~/.linkcli/plugins/",
     "installPlaceholder": "https://github.com/user/my-plugin",
     "installButton": "Instal",
     "installing": "Menginstal…",

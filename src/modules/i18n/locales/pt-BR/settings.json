@@ -626,7 +626,7 @@
   },
   "pluginSettings": {
     "title": "Plugins",
-    "description": "Estenda a interface com plugins personalizados. Instale a partir do Git ou coloque uma pasta em ~/.claude-code-ui/plugins/",
+    "description": "Estenda a interface com plugins personalizados. Instale a partir do Git ou coloque uma pasta em ~/.linkcli/plugins/",
     "installPlaceholder": "https://github.com/usuario/meu-plugin",
     "installButton": "Instalar",
     "installing": "Instalando…",

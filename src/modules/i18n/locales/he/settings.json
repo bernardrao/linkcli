@@ -612,7 +612,7 @@
   },
   "pluginSettings": {
     "title": "תוספים",
-    "description": "הרחבת הממשק עם תוספים מותאמים אישית. אפשר להתקין מ-git או להניח תיקייה ב-~/.claude-code-ui/plugins/",
+    "description": "הרחבת הממשק עם תוספים מותאמים אישית. אפשר להתקין מ-git או להניח תיקייה ב-~/.linkcli/plugins/",
     "installPlaceholder": "https://github.com/user/my-plugin",
     "installButton": "התקנה",
     "installing": "מתקין…",

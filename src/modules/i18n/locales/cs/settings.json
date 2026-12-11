@@ -610,7 +610,7 @@
   },
   "pluginSettings": {
     "title": "Pluginy",
-    "description": "Rozšiřte rozhraní o vlastní pluginy. Nainstalujte je z git repozitáře nebo vložte složku do ~/.claude-code-ui/plugins/",
+    "description": "Rozšiřte rozhraní o vlastní pluginy. Nainstalujte je z git repozitáře nebo vložte složku do ~/.linkcli/plugins/",
     "installPlaceholder": "https://github.com/user/my-plugin",
     "installButton": "Instalovat",
     "installing": "Instalace…",
