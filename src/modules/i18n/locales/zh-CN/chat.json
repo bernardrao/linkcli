@@ -313,7 +313,9 @@
   "message": {
     "editAndResend": "编辑并重新发送",
     "forkFromHere": "从此处派生",
-    "answeredBy": "由 {{model}} 回答"
+    "answeredBy": "由 {{model}} 回答",
+    "showAll": "展开全部",
+    "showLess": "收起"
   },
   "composer": {
     "permissionHeading": "如何批准 {{provider}} 的操作？",

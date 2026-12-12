@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bot, GitBranchIcon, PencilIcon, XIcon } from 'lucide-react';
 
@@ -63,6 +63,49 @@ function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDism
  * Rendered by chat's ChatMessagesPane and ToolGroupContainer to draw one
  * transcript entry — user turn, assistant turn, or a tool call and its result.
  */
+/** A user turn longer than this many lines or characters starts folded. */
+const USER_TEXT_FOLD_LINES = 12;
+const USER_TEXT_FOLD_CHARS = 1200;
+
+/**
+ * The text of a user turn. A long one (usually pasted) starts folded to a
+ * few lines with a fade and a "Show all" toggle, so it does not push the
+ * conversation off screen; exports always show it whole.
+ */
+function UserMessageText({ content, unfolded }: { content: string; unfolded: boolean }) {
+  const { t } = useTranslation('chat');
+  const isLong = content.split('\n').length > USER_TEXT_FOLD_LINES || content.length > USER_TEXT_FOLD_CHARS;
+  const [expanded, setExpanded] = useState(false);
+  const folded = isLong && !expanded && !unfolded;
+
+  return (
+    <div dir="auto" className="break-words font-serif text-sm">
+      <div className={folded ? 'relative max-h-64 overflow-hidden' : undefined}>
+        <Markdown
+          breaks
+          className="prose prose-sm max-w-none font-serif dark:prose-invert"
+        >
+          {content}
+        </Markdown>
+        {folded && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-muted to-transparent dark:from-gray-800" />
+        )}
+      </div>
+      {isLong && !unfolded && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 text-xs font-medium text-primary hover:underline"
+        >
+          {expanded
+            ? t('message.showLess', { defaultValue: 'Show less' })
+            : t('message.showAll', { defaultValue: 'Show all' })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, showRawParameters, showThinking, selectedProject, provider, onEditMessage, onForkFromMessage }: MessageComponentProps) => {
   const { t } = useTranslation('chat');
   // A side question never groups with its neighbours: it is drawn as its own
@@ -180,7 +223,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
     >
       {message.type === 'user' ? (
         /* User turn on the right: claude.ai-style attachment cards above the bubble */
-        <div className="flex w-full items-end space-x-0 sm:w-auto sm:max-w-[85%] sm:space-x-3 md:max-w-md lg:max-w-lg xl:max-w-xl">
+        <div className="flex w-full items-end space-x-0 sm:w-auto sm:max-w-[85%] sm:space-x-3">
           <div className="flex min-w-0 flex-1 flex-col items-end gap-2 sm:flex-initial">
             {message.images && message.images.length > 0 && (
               <ChatMessageImages
@@ -193,14 +236,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
             )}
             {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
               <div className="group max-w-full rounded-2xl rounded-br-md border border-border/60 bg-muted/60 px-3 py-2 text-foreground shadow-sm dark:bg-gray-800/60 sm:px-4">
-                <div dir="auto" className="break-words font-serif text-sm">
-                  <Markdown
-                    breaks
-                    className="prose prose-sm max-w-none font-serif dark:prose-invert"
-                  >
-                    {message.content}
-                  </Markdown>
-                </div>
+                <UserMessageText content={String(message.content ?? '')} unfolded={isExporting} />
                 <div className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
                   {onEditMessage && message.transcriptAnchorId && (
                     <button

@@ -286,7 +286,9 @@
   "message": {
     "editAndResend": "編輯並重新傳送",
     "forkFromHere": "從此處分支",
-    "answeredBy": "由 {{model}} 回答"
+    "answeredBy": "由 {{model}} 回答",
+    "showAll": "展開全部",
+    "showLess": "收合"
   },
   "composer": {
     "permissionHeading": "如何核准 {{provider}} 的操作？",
