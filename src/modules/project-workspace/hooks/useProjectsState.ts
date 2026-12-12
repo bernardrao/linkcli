@@ -378,7 +378,7 @@ const renameSessionInProject = (project: Project, sessionIdToRename: string, sum
   return changed ? { ...project, sessions: nextSessions } : project;
 };
 
-const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'tasks', 'browser', 'runner']);
+const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'tasks', 'browser', 'runner', 'channel']);
 
 const isValidTab = (tab: string): tab is AppTab => {
   return VALID_TABS.has(tab) || tab.startsWith('plugin:');

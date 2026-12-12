@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { NormalizedMessage } from '@/shared/types.js';
+import type { ChannelEventInput, NormalizedMessage } from '@/shared/types.js';
 import {
   findRequestReason,
+  recordPermissionAnswer,
   resetPendingInputs,
   sendPendingInputSnapshot,
+  setPendingInputChannelWriter,
   trackPendingInput,
 } from '@/modules/websocket/services/pending-input.service.js';
 import { connectedClients } from '@/modules/websocket/services/websocket-state.service.js';
@@ -174,4 +176,43 @@ test('the reason is found in streamed pieces, and not across a tool result', () 
   const long = findRequestReason([event({ kind: 'text', role: 'assistant', content: `${'a'.repeat(1000)}. Then I run the tests.` })]);
   assert.ok(long && long.length <= 402);
   assert.ok(long?.endsWith('Then I run the tests.'));
+});
+
+test('requests, answers and cancellations are recorded in the session channel', () => {
+  const recorded: ChannelEventInput[] = [];
+  setPendingInputChannelWriter((input) => { recorded.push(input); });
+  try {
+    withClients(() => {
+      trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r1', toolName: 'Bash', input: { command: 'make' } }));
+      recordPermissionAnswer('r1', { allow: true, rememberEntry: 'Bash(make:*)' }, { user: 'alice', device: 'iPad' });
+      trackPendingInput(event({ kind: 'permission_resolved', sessionId: 's1', requestId: 'r1' }));
+      // An answer to a request nobody waits for is not recorded.
+      recordPermissionAnswer('r1', { allow: false }, { user: 'alice', device: null });
+
+      trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r2', toolName: 'Edit' }));
+      trackPendingInput(event({ kind: 'permission_cancelled', sessionId: 's1', requestId: 'r2' }));
+      trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r3', toolName: 'Write' }));
+      trackPendingInput(event({ kind: 'complete', sessionId: 's1' }));
+    });
+  } finally {
+    setPendingInputChannelWriter(null);
+  }
+
+  assert.deepEqual(
+    recorded.map((input) => [input.kind, input.correlationId, input.fromRole]),
+    [
+      ['input.requested', 'r1', 'architect'],
+      ['input.answered', 'r1', 'decider'],
+      ['input.requested', 'r2', 'architect'],
+      ['input.cancelled', 'r2', 'system'],
+      ['input.requested', 'r3', 'architect'],
+      ['input.cancelled', 'r3', 'system'],
+    ],
+  );
+  assert.equal(recorded[0].channel, 's1');
+  assert.deepEqual(recorded[0].body?.input, { command: 'make' });
+  assert.deepEqual(
+    [recorded[1].body?.allow, recorded[1].body?.answeredBy, recorded[1].body?.device, recorded[1].body?.toolName, recorded[1].body?.rememberEntry],
+    [true, 'alice', 'iPad', 'Bash', 'Bash(make:*)'],
+  );
 });

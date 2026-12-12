@@ -30,7 +30,11 @@ import type {
   SideQuestionRuntime,
 } from '@/shared/types.js';
 import { parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
-import { sendPendingInputSnapshot } from '@/modules/websocket/services/pending-input.service.js';
+import {
+  recordPermissionAnswer,
+  sendPendingInputSnapshot,
+  type PermissionAnswerer,
+} from '@/modules/websocket/services/pending-input.service.js';
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -890,17 +894,35 @@ function handleChatSubscribe(
  * pending approval resolver (Claude is the only provider with interactive
  * approvals today, but the message is intentionally provider-neutral).
  */
-function handlePermissionResponse(data: AnyRecord, dependencies: ChatWebSocketDependencies): void {
+function handlePermissionResponse(data: AnyRecord, answeredBy: PermissionAnswerer, dependencies: ChatWebSocketDependencies): void {
   if (typeof data.requestId !== 'string' || data.requestId.length === 0) {
     return;
   }
 
-  dependencies.runtime.resolveToolApproval(data.requestId, {
+  const decision = {
     allow: Boolean(data.allow),
     updatedInput: data.updatedInput,
     message: typeof data.message === 'string' ? data.message : undefined,
     rememberEntry: data.rememberEntry,
-  });
+  };
+  // The page knows its device better than its user agent does (iPad Safari says "Macintosh").
+  const device = typeof data.device === 'string' && /^[\w .()-]{1,32}$/.test(data.device) ? data.device : answeredBy.device;
+  // Recorded first: resolving clears the waiting request this looks up.
+  recordPermissionAnswer(data.requestId, decision, { ...answeredBy, device });
+  dependencies.runtime.resolveToolApproval(data.requestId, decision);
+}
+
+/** A rough, human label for the device a page runs on, from its user agent. */
+function describeDevice(userAgent: string | undefined): string | null {
+  if (!userAgent) return null;
+  if (/iPad/.test(userAgent)) return 'iPad';
+  if (/iPhone/.test(userAgent)) return 'iPhone';
+  if (/Android/.test(userAgent)) return 'Android';
+  // iPadOS 13+ Safari asks for desktop sites and says "Macintosh"; the terminal client has no browser name.
+  if (/Macintosh/.test(userAgent)) return 'Mac';
+  if (/Windows/.test(userAgent)) return 'Windows';
+  if (/Linux/.test(userAgent)) return 'Linux';
+  return null;
 }
 
 /**
@@ -913,7 +935,7 @@ function handlePermissionResponse(data: AnyRecord, dependencies: ChatWebSocketDe
  * - `chat.abort`               { sessionId }
  * - `chat.stop-task`           { sessionId, taskId }
  * - `chat.subscribe`           { sessions: [{ sessionId, lastSeq? }] }
- * - `chat.permission-response` { requestId, allow, updatedInput?, message?, rememberEntry? }
+ * - `chat.permission-response` { requestId, allow, updatedInput?, message?, rememberEntry?, device? }
  *
  * Outbound protocol (server to client): every frame is `kind`-based — either
  * a provider `NormalizedMessage` (with `seq`) or a gateway event
@@ -996,6 +1018,10 @@ export function handleChatConnection(
   sendPendingInputSnapshot(ws);
 
   const userId = readRequestUserId(request);
+  const answeredBy: PermissionAnswerer = {
+    user: typeof request?.user?.username === 'string' ? request.user.username : null,
+    device: describeDevice(typeof request?.headers?.['user-agent'] === 'string' ? request.headers['user-agent'] : undefined),
+  };
 
   ws.on('message', async (rawMessage) => {
     try {
@@ -1030,7 +1056,7 @@ export function handleChatConnection(
           handleChatSubscribe(ws, data, dependencies);
           return;
         case 'chat.permission-response':
-          handlePermissionResponse(data, dependencies);
+          handlePermissionResponse(data, answeredBy, dependencies);
           return;
         case 'chat.ping':
           // The page's liveness probe. Browsers answer protocol pings without

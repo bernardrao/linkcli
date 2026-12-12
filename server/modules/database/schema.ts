@@ -319,6 +319,28 @@ CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_status ON remote_run_jobs(status)
 CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_created ON remote_run_jobs(created_at DESC);
 `;
 
+/**
+ * Channel events: the append-only log of one channel (a chat session seen as
+ * a meeting room). `seq` is per channel and assigned on insert, so readers
+ * resume with "after seq N" and a restart never reuses a number.
+ */
+export const CHANNEL_EVENTS_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS channel_events (
+    channel TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    id TEXT NOT NULL UNIQUE,
+    ts TEXT NOT NULL,
+    from_node TEXT NOT NULL,
+    from_role TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    correlation_id TEXT,
+    body TEXT NOT NULL,
+    PRIMARY KEY (channel, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_events_ts ON channel_events(ts);
+CREATE INDEX IF NOT EXISTS idx_channel_events_correlation ON channel_events(channel, correlation_id);
+`;
+
 export const INIT_SCHEMA_SQL = `
 -- Initialize authentication database
 PRAGMA foreign_keys = ON;

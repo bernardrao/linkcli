@@ -1,4 +1,4 @@
-import type { NormalizedMessage, RealtimeClientConnection } from '@/shared/types.js';
+import type { ChannelEventInput, NormalizedMessage, RealtimeClientConnection } from '@/shared/types.js';
 import { WS_OPEN_STATE, broadcastToConnectedClients } from '@/modules/websocket/services/websocket-state.service.js';
 
 /**
@@ -137,6 +137,65 @@ function boundInput(input: unknown): { input: unknown; inputTruncated: boolean }
 
 const pendingInputs = new Map<string, PendingInput>();
 
+/** Where requests and answers are recorded; set by the server entrypoint to the Channel module's writer. */
+let channelWriter: ((input: ChannelEventInput) => unknown) | null = null;
+
+/**
+ * Sets the channel writer that records each request, answer and cancellation
+ * in the session's channel log. Used by the server entrypoint (and tests);
+ * without one nothing is recorded.
+ */
+export function setPendingInputChannelWriter(writer: ((input: ChannelEventInput) => unknown) | null): void {
+  channelWriter = writer;
+}
+
+function record(item: PendingInput, kind: string, fromRole: ChannelEventInput['fromRole'], body: Record<string, unknown>): void {
+  channelWriter?.({
+    channel: item.sessionId,
+    fromNode: '',
+    fromRole,
+    kind,
+    correlationId: item.requestId,
+    body: { requestId: item.requestId, provider: item.provider, toolName: item.toolName, ...body },
+  });
+}
+
+/** Who answered a request, as far as the server can tell. */
+export type PermissionAnswerer = {
+  /** The signed-in user's name, when known. */
+  user: string | null;
+  /** A rough device label from the page's user agent ("iPad", "Mac"...). */
+  device: string | null;
+};
+
+/**
+ * Records a page's answer to a waiting request in its session's channel,
+ * before the answer is handed to the runtime. Used by the chat websocket's
+ * `chat.permission-response` handler. Unknown request ids are ignored.
+ */
+export function recordPermissionAnswer(
+  requestId: string,
+  decision: { allow: boolean; message?: string; rememberEntry?: unknown; updatedInput?: unknown },
+  answeredBy: PermissionAnswerer,
+): void {
+  const item = pendingInputs.get(requestId);
+  if (!item) {
+    return;
+  }
+  const updated = decision.updatedInput && typeof decision.updatedInput === 'object'
+    ? decision.updatedInput as Record<string, unknown>
+    : null;
+  record(item, 'input.answered', 'decider', {
+    allow: decision.allow,
+    message: decision.message ?? null,
+    rememberEntry: decision.rememberEntry ?? null,
+    answers: updated?.answers ?? null,
+    input: item.input,
+    answeredBy: answeredBy.user,
+    device: answeredBy.device,
+  });
+}
+
 function frame(kind: string, body: Record<string, unknown>): string {
   return JSON.stringify({ kind, ...body, timestamp: new Date().toISOString() });
 }
@@ -146,6 +205,7 @@ function clearSession(sessionId: string): void {
   for (const [requestId, item] of pendingInputs) {
     if (item.sessionId === sessionId) {
       pendingInputs.delete(requestId);
+      record(item, 'input.cancelled', 'system', { reason: 'run ended' });
       cleared = true;
     }
   }
@@ -181,13 +241,22 @@ export function trackPendingInput(message: NormalizedMessage, earlierEvents: rea
       createdAt: new Date().toISOString(),
     };
     pendingInputs.set(requestId, item);
+    record(item, 'input.requested', 'architect', {
+      input: item.input,
+      inputTruncated: item.inputTruncated,
+      reason: item.reason,
+    });
     broadcastToConnectedClients(frame('input_pending', { ...item }));
     return;
   }
 
   if (message.kind === 'permission_resolved' || message.kind === 'permission_cancelled') {
     const requestId = typeof message.requestId === 'string' ? message.requestId : '';
-    if (requestId && pendingInputs.delete(requestId)) {
+    const item = requestId ? pendingInputs.get(requestId) : undefined;
+    if (item && pendingInputs.delete(requestId)) {
+      if (message.kind === 'permission_cancelled') {
+        record(item, 'input.cancelled', 'system', { reason: 'cancelled by the agent' });
+      }
       broadcastToConnectedClients(frame('input_cleared', { requestId, sessionId }));
     }
     return;

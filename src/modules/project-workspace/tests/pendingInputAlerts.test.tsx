@@ -189,6 +189,8 @@ test('a permission says what it will do and is answered in place', () => {
     requestId: 'r1',
     allow: true,
     rememberEntry: 'Bash(git status:*)',
+    // jsdom's user agent names no device; the server then labels it itself.
+    device: null,
   }]]);
   // Answered: gone from the pop-up; the badge waits for the server to clear it.
   assert.equal(alertCount(), 0);

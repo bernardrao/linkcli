@@ -1973,3 +1973,54 @@ export type RemoteRunJobStore = {
   /** Jobs not yet finished, oldest first: what a restarted server must pick up again. */
   listUnfinished(): RemoteRunJob[];
 };
+
+//----------------- CHANNEL EVENTS ------------
+
+/**
+ * Who said something in a channel. A channel is one chat session seen as a
+ * meeting room: the AI architect, the build and test roles, the human decider
+ * and the server itself all write into the same ordered log.
+ */
+export type ChannelRole = 'architect' | 'builder' | 'tester' | 'decider' | 'system';
+
+/**
+ * One entry of a channel's append-only event log, as stored by the Database
+ * module's channelEventsDb and served by the Channel module (REST and the
+ * `channel_event` websocket frame). `seq` counts from 1 within its channel and
+ * never repeats, so a reader resumes with "everything after seq N".
+ * `correlationId` ties the events of one piece of work together (a Remote Run
+ * job id, a permission request id). `body` is free-form JSON per `kind`.
+ */
+export type ChannelEvent = {
+  id: string;
+  channel: string;
+  seq: number;
+  ts: string;
+  fromNode: string;
+  fromRole: ChannelRole;
+  kind: string;
+  correlationId: string | null;
+  body: Record<string, unknown>;
+};
+
+/** What a writer supplies; the store assigns `id`, `seq` and `ts`. */
+export type ChannelEventInput = {
+  channel: string;
+  fromNode: string;
+  fromRole: ChannelRole;
+  kind: string;
+  correlationId?: string | null;
+  body?: Record<string, unknown>;
+};
+
+/** The persistence contract the Channel service needs; channelEventsDb implements it. */
+export type ChannelEventStore = {
+  /** Appends atomically with the next seq of its channel. */
+  append(event: ChannelEventInput & { id: string; ts: string }): ChannelEvent;
+  /** Events with seq > afterSeq, oldest first. */
+  listAfter(channel: string, afterSeq: number, limit: number): ChannelEvent[];
+  /** The newest `limit` events, oldest first. */
+  listLatest(channel: string, limit: number): ChannelEvent[];
+  /** Deletes events older than the ISO time; returns how many went. */
+  deleteOlderThan(isoTime: string): number;
+};

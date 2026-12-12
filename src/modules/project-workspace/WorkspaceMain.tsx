@@ -7,6 +7,7 @@ import { GitPanel } from '@/modules/git-panel';
 import { PluginTabContent } from '@/modules/plugins';
 import { BrowserUsePanel, useBrowserUseEnabled } from '@/modules/browser-use';
 import { RemoteRunPanel, useRemoteRunRunners } from '@/modules/remote-run';
+import { ChannelTimeline } from '@/modules/channel';
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
@@ -42,7 +43,7 @@ type WorkspaceMainProps = {
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
 
-/** Rendered by ProjectMainRegion to show the selected project's active tab: chat, files, shell, git, runner, tasks, browser or a plugin. */
+/** Rendered by ProjectMainRegion to show the selected project's active tab: chat, files, shell, git, runner, channel, tasks, browser or a plugin. */
 function WorkspaceMain({
   selectedProject,
   selectedSession,
@@ -230,6 +231,12 @@ function WorkspaceMain({
           {shouldShowRunnerTab && activeTab === 'runner' && (
             <div className="h-full overflow-hidden">
               <RemoteRunPanel selectedProject={selectedProject} isVisible={activeTab === 'runner'} />
+            </div>
+          )}
+
+          {activeTab === 'channel' && (
+            <div className="h-full overflow-hidden">
+              <ChannelTimeline sessionId={selectedSession?.id ?? null} isVisible={activeTab === 'channel'} />
             </div>
           )}
 

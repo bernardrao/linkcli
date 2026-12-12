@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageSquare, Terminal, Folder, GitBranch, ClipboardCheck, MonitorPlay, Server, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, MessageSquare, Terminal, Folder, GitBranch, ClipboardCheck, MonitorPlay, Server, UsersRound, type LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -74,6 +74,14 @@ const RUNNER_TAB: BuiltInTab = {
   id: 'runner',
   labelKey: 'tabs.runner',
   icon: Server,
+};
+
+// The session's channel log (the "meeting record"); every session has one.
+const CHANNEL_TAB: BuiltInTab = {
+  kind: 'builtin',
+  id: 'channel',
+  labelKey: 'tabs.channel',
+  icon: UsersRound,
 };
 
 const TASKS_TAB: BuiltInTab = {
@@ -250,6 +258,7 @@ export default function WorkspaceTabs({
   const builtInTabs: BuiltInTab[] = [
     ...BASE_TABS,
     ...(shouldShowRunnerTab ? [RUNNER_TAB] : []),
+    CHANNEL_TAB,
     ...(shouldShowBrowserTab ? [BROWSER_TAB] : []),
     ...(shouldShowTasksTab ? [TASKS_TAB] : []),
   ];

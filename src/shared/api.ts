@@ -651,6 +651,12 @@ export const api = {
     cancel: (jobId: string) => post(`/api/remote-run/jobs/${encodeURIComponent(jobId)}/cancel`),
   },
 
+  channels: {
+    /** The newest events of a session's channel, or with `afterSeq` the ones after it (oldest first). */
+    events: (sessionId: string, afterSeq?: number, limit = 200) =>
+      get(`/api/channels/${encodeURIComponent(sessionId)}/events?limit=${limit}${afterSeq === undefined ? '' : `&afterSeq=${afterSeq}`}`),
+  },
+
   browserUse: {
     status: () => get('/api/browser-use/status'),
     settings: () => get('/api/browser-use/settings'),

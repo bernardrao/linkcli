@@ -5,6 +5,7 @@ import type { NavigateFunction } from 'react-router-dom';
 
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 import type { AppTab, PendingInputItem, Project } from '@/shared/types';
+import { describeThisDevice } from '@/shared/utils';
 import { buildClaudeToolPermissionEntry, grantClaudeToolPermission } from '@/modules/chat';
 import {
   useOptionalProjectActions,
@@ -118,7 +119,7 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
     setActiveTab('chat');
   };
   const answer = (item: PendingInputItem, decision: PermissionDecision) => {
-    sendMessage({ type: 'chat.permission-response', requestId: item.requestId, ...decision });
+    sendMessage({ type: 'chat.permission-response', requestId: item.requestId, ...decision, device: describeThisDevice() });
     dismiss(item);
   };
 

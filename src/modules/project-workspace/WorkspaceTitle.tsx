@@ -38,6 +38,10 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
     return t('tabs.runner');
   }
 
+  if (activeTab === 'channel') {
+    return t('tabs.channel');
+  }
+
   return t('misc.projectFallback');
 }
 

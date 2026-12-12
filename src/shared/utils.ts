@@ -166,6 +166,27 @@ export function timeoutSignal(ms: number): AbortSignal {
 
 // ---------------------------
 
+//----------------- DEVICE LABEL ------------
+
+/**
+ * A short label for the device this page runs on ("iPad", "iPhone", "Mac"...),
+ * sent with permission answers so the channel log can say where a request was
+ * approved. iPadOS Safari reports itself as a Mac by default; a touch screen
+ * gives it away. Returns null when nothing fits.
+ */
+export function describeThisDevice(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  const userAgent = navigator.userAgent || '';
+  if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/iPhone/.test(userAgent)) return 'iPhone';
+  if (/Android/.test(userAgent)) return 'Android';
+  if (/Macintosh/.test(userAgent)) return 'Mac';
+  if (/Windows/.test(userAgent)) return 'Windows';
+  if (/Linux/.test(userAgent)) return 'Linux';
+  return null;
+}
+
+// ---------------------------
 //----------------- NOTIFICATION SOUND ------------
 
 /** localStorage key holding the user's completion-sound preference. Private to the sound helpers. */

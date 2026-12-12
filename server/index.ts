@@ -15,7 +15,7 @@ import {
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
 } from '@/modules/providers/index.js';
-import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/index.js';
+import { broadcastToConnectedClients, chatRunRegistry, createWebSocketServer, setPendingInputChannelWriter } from '@/modules/websocket/index.js';
 
 import { getConnectableHost } from '../shared/networkHosts.js';
 
@@ -52,6 +52,7 @@ import browserUseRoutes from './modules/browser-use/browser-use.routes.js';
 import { assetsRoutes } from './modules/assets/index.js';
 import { fileTreeRoutes } from './modules/file-tree/index.js';
 import { createRemoteRunRoutes, startRemoteRun } from './modules/remote-run/index.js';
+import { appendChannelEvent, createChannelRoutes, onChannelEvent, startChannel } from './modules/channel/index.js';
 import { worktreesRoutes } from './modules/worktrees/index.js';
 import browserUseMcpRoutes from './modules/browser-use/browser-use-mcp.routes.js';
 import { browserUseService } from './modules/browser-use/browser-use.service.js';
@@ -220,6 +221,7 @@ app.use('/api/browser-use', authenticateToken, parseAuthenticatedBody, browserUs
 app.use('/api/providers', authenticateToken, parseAuthenticatedBody, providerRoutes);
 app.use('/api/scheduled-messages', authenticateToken, parseAuthenticatedBody, scheduledMessagesRoutes);
 app.use('/api/remote-run', authenticateToken, parseAuthenticatedBody, createRemoteRunRoutes());
+app.use('/api/channels', authenticateToken, createChannelRoutes());
 
 // Agent API Routes (uses API key authentication)
 app.use('/api/agent', parsePublicBody, agentRoutes);
@@ -402,6 +404,13 @@ async function startServer() {
 
         // Configure Web Push (VAPID keys)
         configureWebPush();
+
+        // Channel event logs: drop expired events, and push each new one to every open page.
+        startChannel();
+        setPendingInputChannelWriter(appendChannelEvent);
+        onChannelEvent((event) => {
+            broadcastToConnectedClients(JSON.stringify({ kind: 'channel_event', event, timestamp: new Date().toISOString() }));
+        });
 
         // Resume Remote Run jobs left queued or running by a previous process.
         await startRemoteRun().catch((error: unknown) => {

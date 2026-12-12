@@ -168,10 +168,7 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
   const logPath = (jobId: string) => path.join(logDir, `${jobId}.log`);
   const findRunner = (name: string): RemoteRunner | undefined => config.runners.find((runner) => runner.name === name);
 
-  function update(jobId: string, changes: Partial<Omit<RemoteRunJob, 'jobId'>>): RemoteRunJob {
-    store.update(jobId, changes);
-    const job = store.get(jobId);
-    if (!job) throw new Error(`Remote Run job ${jobId} disappeared`);
+  function notify(job: RemoteRunJob): void {
     for (const listener of listeners) {
       try {
         listener(job);
@@ -179,6 +176,13 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
         logger.error('[remote-run] job listener failed:', error);
       }
     }
+  }
+
+  function update(jobId: string, changes: Partial<Omit<RemoteRunJob, 'jobId'>>): RemoteRunJob {
+    store.update(jobId, changes);
+    const job = store.get(jobId);
+    if (!job) throw new Error(`Remote Run job ${jobId} disappeared`);
+    notify(job);
     return job;
   }
 
@@ -410,8 +414,11 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       };
       // Inserted without awaiting anything first, so jobs keep submission order.
       store.insert(job);
+      const inserted = store.get(job.jobId) ?? job;
+      // Listeners see the new job before any worker moves it on.
+      notify(inserted);
       pump();
-      return store.get(job.jobId) ?? job;
+      return store.get(job.jobId) ?? inserted;
     },
 
     getJob(jobId: string): RemoteRunJob | null {
@@ -492,7 +499,7 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       });
     },
 
-    /** Calls `listener` after every change to any job (for live UI updates). */
+    /** Calls `listener` when a job is submitted and after every change to any job (live UI updates, the channel log). */
     onJobUpdate(listener: (job: RemoteRunJob) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

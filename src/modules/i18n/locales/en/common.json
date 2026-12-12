@@ -23,6 +23,7 @@
     "files": "Files",
     "git": "Source Control",
     "runner": "Runner",
+    "channel": "Channel",
     "tasks": "Tasks",
     "browser": "Browser",
     "computer": "Computer",
@@ -514,5 +515,38 @@
       "cancelled": "cancelled",
       "lost": "lost"
     }
+  },
+  "channel": {
+    "noSession": "Pick or start a session to see its channel.",
+    "loading": "Loading…",
+    "empty": "Nothing recorded yet. Remote Run jobs and permission requests of this session appear here.",
+    "roles": {
+      "architect": "Architect",
+      "builder": "Builder",
+      "tester": "Tester",
+      "decider": "Decider",
+      "system": "System"
+    },
+    "job": "Remote job",
+    "jobRequested": "requested",
+    "approvedBy": "approved by {{user}} on {{device}}",
+    "noApproval": "no recorded approval",
+    "jobStarted": "started",
+    "inProgress": "In progress…",
+    "exitCode": "exit {{code}}",
+    "outputTail": "Output (last part)",
+    "status": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "lost": "Lost"
+    },
+    "input": "Permission request",
+    "inputRequested": "asked",
+    "allowed": "Allowed",
+    "denied": "Denied",
+    "answeredBy": "by {{user}} on {{device}}",
+    "cancelled": "Withdrawn: {{reason}}",
+    "waiting": "Waiting for an answer"
   }
 }

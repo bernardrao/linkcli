@@ -5,6 +5,11 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  // The scanner reads code such as `if (!user)` as the important class
+  // `!user`; for names that src/index.css also uses as plain selectors
+  // (`.chat-message.user`, `.group`...) it then emits broken `!important`
+  // copies of whole @media blocks, which the CSS minifier warns about.
+  blocklist: ["!user", "!error", "!group", "!container"],
   theme: {
     container: {
       center: true,

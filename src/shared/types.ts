@@ -68,7 +68,7 @@ export type ProviderModelActions = {
 //----------------- PROJECTS AND SESSIONS ------------
 
 /** Identifies the workspace pane the user is looking at; plugin panes are namespaced by plugin id. */
-export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'tasks' | 'browser' | 'runner' | `plugin:${string}`;
+export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'tasks' | 'browser' | 'runner' | 'channel' | `plugin:${string}`;
 
 /** A message queued to be sent to a session at a future time. */
 export type ScheduledMessage = {
@@ -2129,4 +2129,28 @@ export type RemoteRunRunners = {
   enabled: boolean;
   defaultRunner: string | null;
   runners: { name: string; destination: string; root: string }[];
+};
+
+// ---------------------------
+//----------------- CHANNEL EVENTS ------------
+
+/** Who wrote a channel event: the AI architect, a build or test role, the human decider, or the server. */
+export type ChannelRole = 'architect' | 'builder' | 'tester' | 'decider' | 'system';
+
+/**
+ * One entry of a session's channel log (`GET /api/channels/:id/events` and the
+ * `channel_event` websocket frame). `seq` orders a channel and resumes reads;
+ * `correlationId` groups one piece of work (a Remote Run job, a permission
+ * request); `body` depends on `kind` (job.requested, input.answered...).
+ */
+export type ChannelEvent = {
+  id: string;
+  channel: string;
+  seq: number;
+  ts: string;
+  fromNode: string;
+  fromRole: ChannelRole;
+  kind: string;
+  correlationId: string | null;
+  body: Record<string, unknown>;
 };

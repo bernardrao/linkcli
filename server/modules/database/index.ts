@@ -14,6 +14,8 @@ export { projectsDb } from '@/modules/database/repositories/projects.db.js';
 export { projectFileTreeIgnoresDb } from '@/modules/database/repositories/project-file-tree-ignores.db.js';
 // remoteRunJobsDb: used by Remote Run to persist jobs so they resume after a restart.
 export { remoteRunJobsDb } from '@/modules/database/repositories/remote-run-jobs.db.js';
+// channelEventsDb: used by Channel to keep each session's append-only event log.
+export { channelEventsDb } from '@/modules/database/repositories/channel-events.db.js';
 export { pushSubscriptionsDb } from '@/modules/database/repositories/push-subscriptions.js';
 export { scanStateDb } from '@/modules/database/repositories/scan-state.db.js';
 // sessionDraftsDb: used by User for drafts and Scheduled Messages for server-owned queued turns.

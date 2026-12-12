@@ -23,6 +23,7 @@
     "files": "文件",
     "git": "源代码管理",
     "runner": "执行机",
+    "channel": "会议记录",
     "tasks": "任务",
     "browser": "浏览器",
     "computer": "计算机",
@@ -514,5 +515,38 @@
       "cancelled": "已取消",
       "lost": "丢失"
     }
+  },
+  "channel": {
+    "noSession": "选择或新建一个会话后可查看它的会议记录。",
+    "loading": "加载中…",
+    "empty": "暂无记录。本会话的远程执行任务和权限请求会显示在这里。",
+    "roles": {
+      "architect": "架构师",
+      "builder": "构建",
+      "tester": "测试",
+      "decider": "决策者",
+      "system": "系统"
+    },
+    "job": "远程任务",
+    "jobRequested": "发起",
+    "approvedBy": "{{user}} 在 {{device}} 上批准",
+    "noApproval": "没有批准记录",
+    "jobStarted": "开始执行",
+    "inProgress": "执行中…",
+    "exitCode": "退出码 {{code}}",
+    "outputTail": "输出（末尾部分）",
+    "status": {
+      "succeeded": "成功",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "lost": "已丢失"
+    },
+    "input": "权限请求",
+    "inputRequested": "请求",
+    "allowed": "已允许",
+    "denied": "已拒绝",
+    "answeredBy": "{{user}} 在 {{device}} 上",
+    "cancelled": "已撤回：{{reason}}",
+    "waiting": "等待回复"
   }
 }

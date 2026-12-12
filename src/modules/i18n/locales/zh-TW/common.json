@@ -23,6 +23,7 @@
     "files": "檔案",
     "git": "版本控制",
     "runner": "執行機",
+    "channel": "會議紀錄",
     "tasks": "任務",
     "browser": "瀏覽器",
     "computer": "電腦"
@@ -352,5 +353,38 @@
       "cancelled": "已取消",
       "lost": "遺失"
     }
+  },
+  "channel": {
+    "noSession": "選擇或新建一個會話後可查看它的會議紀錄。",
+    "loading": "載入中…",
+    "empty": "尚無紀錄。本會話的遠端執行任務和權限請求會顯示在這裡。",
+    "roles": {
+      "architect": "架構師",
+      "builder": "建置",
+      "tester": "測試",
+      "decider": "決策者",
+      "system": "系統"
+    },
+    "job": "遠端任務",
+    "jobRequested": "發起",
+    "approvedBy": "{{user}} 在 {{device}} 上核准",
+    "noApproval": "沒有核准紀錄",
+    "jobStarted": "開始執行",
+    "inProgress": "執行中…",
+    "exitCode": "結束碼 {{code}}",
+    "outputTail": "輸出（末尾部分）",
+    "status": {
+      "succeeded": "成功",
+      "failed": "失敗",
+      "cancelled": "已取消",
+      "lost": "已遺失"
+    },
+    "input": "權限請求",
+    "inputRequested": "請求",
+    "allowed": "已允許",
+    "denied": "已拒絕",
+    "answeredBy": "{{user}} 在 {{device}} 上",
+    "cancelled": "已撤回：{{reason}}",
+    "waiting": "等待回覆"
   }
 }

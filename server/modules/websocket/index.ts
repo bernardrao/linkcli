@@ -11,3 +11,6 @@ export { runDetachedChatTurn } from './services/chat-websocket.service.js';
 // getShellBufferStats: used by the system module's memory diagnostics route.
 export { getShellBufferStats } from './services/shell-websocket.service.js';
 export type { ProviderRuntimeGateway } from './services/chat-websocket.service.js';
+// setPendingInputChannelWriter: used by the server entrypoint so permission requests and answers
+// are recorded in each session's channel log.
+export { setPendingInputChannelWriter } from './services/pending-input.service.js';

@@ -1,6 +1,8 @@
 import path from 'node:path';
 
+import { appendChannelEvent, findLatestChannelEvent } from '@/modules/channel/index.js';
 import { projectFileTreeIgnoresDb, projectsDb, remoteRunJobsDb } from '@/modules/database/index.js';
+import { recordRemoteRunJobsInChannel } from '@/modules/remote-run/remote-run.channel.js';
 import { readRemoteRunConfig } from '@/modules/remote-run/remote-run.config.js';
 import { createRemoteRunRouter } from '@/modules/remote-run/remote-run.routes.js';
 import { createRemoteRunService, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
@@ -25,6 +27,8 @@ function getService(): RemoteRunService {
         return project ? projectFileTreeIgnoresDb.getPatterns(project.project_id) : [];
       },
     });
+    // Each job's request, start and result go into its session's channel log.
+    recordRemoteRunJobsInChannel(service, { append: appendChannelEvent, findLatest: findLatestChannelEvent });
     for (const problem of config.problems) {
       console.warn(`[remote-run] ignoring runner setting ${problem}`);
     }
