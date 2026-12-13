@@ -524,5 +524,21 @@
     "tokensLabel_other": "个 Token",
     "escClosesModal": "按 Esc 关闭窗口。",
     "close": "关闭"
+  },
+  "workPlan": {
+    "planTitle": "批准工作计划",
+    "scope": "范围",
+    "budget": "在你批准最终决策之前（最长 {{hours}} 小时），完全相同的这些步骤最多可运行 {{runs}} 次而无需再问。其他操作仍会询问。",
+    "baseCommit": "基于提交",
+    "approvePlan": "批准计划",
+    "rejectPlan": "拒绝…",
+    "decisionTitle": "对这次修改做决定",
+    "tests": "{{passed}} 通过，{{failed}} 失败，{{skipped}} 跳过",
+    "inPlan": "计划：{{goal}}（已用 {{used}} / {{max}} 次）",
+    "architectSays": "智能体说明",
+    "changedFiles": "改动的文件",
+    "approve": "批准",
+    "sendBack": "打回…",
+    "reasonPlaceholder": "需要改什么？智能体会看到这段话"
   }
 }

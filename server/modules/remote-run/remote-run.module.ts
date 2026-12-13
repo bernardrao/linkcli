@@ -1,20 +1,41 @@
 import path from 'node:path';
 
 import { appendChannelEvent, findLatestChannelEvent } from '@/modules/channel/index.js';
-import { projectFileTreeIgnoresDb, projectsDb, remoteRunJobsDb } from '@/modules/database/index.js';
+import { projectFileTreeIgnoresDb, projectsDb, remoteRunJobsDb, workPlansDb } from '@/modules/database/index.js';
 import { recordRemoteRunJobsInChannel } from '@/modules/remote-run/remote-run.channel.js';
 import { readRemoteRunConfig } from '@/modules/remote-run/remote-run.config.js';
-import { clearCommitExports, createCommitExporter, listSubmodules, readFileAtCommit, resolveCommit } from '@/modules/remote-run/remote-run.git.js';
-import { planPipeline, type PipelineGit } from '@/modules/remote-run/remote-run.pipeline.js';
+import { clearCommitExports, createCommitExporter, describeCommit, listSubmodules, readFileAtCommit, resolveCommit } from '@/modules/remote-run/remote-run.git.js';
+import {
+  DECISION_REQUEST_TOOL_NAME,
+  PERSON_ONLY_TOOL_NAMES,
+  PIPELINE_SUBMIT_TOOL_NAME,
+  PLAN_PROPOSE_TOOL_NAME,
+} from '@/modules/remote-run/remote-run.names.js';
+import type { PipelineGit } from '@/modules/remote-run/remote-run.pipeline.js';
+import {
+  createWorkPlans,
+  describeDecisionRequest,
+  describePipelineSubmit,
+  describePlanProposal,
+  type CallContext,
+  type PromptAnswer,
+  type WorkPlans,
+} from '@/modules/remote-run/remote-run.plans.js';
 import { createRunnerRegistration, type RunnerRegistration } from '@/modules/remote-run/remote-run.registration.js';
 import { createRemoteRunRouter } from '@/modules/remote-run/remote-run.routes.js';
 import { createRemoteRunService, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
-import { createRemoteRunMcpServer, PIPELINE_SUBMIT_TOOL_NAME } from '@/modules/remote-run/remote-run.tools.js';
+import { createRemoteRunMcpServer } from '@/modules/remote-run/remote-run.tools.js';
 import { createSshTransport } from '@/modules/remote-run/remote-run.transport.js';
 import { getAppDataDir } from '@/shared/app-data-dir.js';
 
 let service: RemoteRunService | null = null;
 let registration: RunnerRegistration | null = null;
+let workPlans: WorkPlans | null = null;
+
+function getWorkPlans(): WorkPlans {
+  if (!workPlans) workPlans = createWorkPlans({ store: workPlansDb, channel: { append: appendChannelEvent } });
+  return workPlans;
+}
 
 const pipelineGit: PipelineGit = { resolveCommit, readFileAtCommit, listSubmodules };
 const exportsDir = () => path.join(getAppDataDir(), 'remote-run', 'exports');
@@ -78,30 +99,76 @@ export function createRemoteRunToolsForRun(run: { projectPath: string | undefine
   if (!remoteRun.isEnabled() || !run.projectPath || !path.isAbsolute(run.projectPath) || path.resolve(run.projectPath) === '/') {
     return null;
   }
-  return createRemoteRunMcpServer(remoteRun, pipelineGit, { projectPath: run.projectPath, sessionId: run.sessionId });
+  return createRemoteRunMcpServer(remoteRun, pipelineGit, { projectPath: run.projectPath, sessionId: run.sessionId }, getWorkPlans());
 }
 
 /**
  * What the approval prompt shows for a Remote Run tool call, or null to show
  * the call's own input. For pipeline_submit that is the commit and every step
- * with its runner and command, read from the commit exactly as the run will
- * read them, so the user approves the commands and not just a commit id.
- * Used by the Claude provider's permission callback.
+ * with its role, runner and command, read from the commit exactly as the run
+ * will read them, so the user approves the commands and not just a commit id.
+ * For plan_propose it adds the steps the plan would cover (from HEAD); for
+ * decision_request the commit, diffstat, step results and test counts as the
+ * server read them. Used by the Claude provider's permission callback.
  */
-export async function describeRemoteRunToolForApproval(toolName: string, input: unknown, projectPath: string | undefined): Promise<Record<string, unknown> | null> {
-  if (toolName !== PIPELINE_SUBMIT_TOOL_NAME || !projectPath || !input || typeof input !== 'object') return null;
+export async function describeRemoteRunToolForApproval(toolName: string, input: unknown, run: CallContext): Promise<Record<string, unknown> | null> {
+  const projectPath = run.projectPath;
+  if (!projectPath || !input || typeof input !== 'object') return null;
   const call = input as Record<string, unknown>;
-  if (typeof call.commit !== 'string') return null;
+  if (toolName === PLAN_PROPOSE_TOOL_NAME) {
+    return describePlanProposal(getService(), pipelineGit, call, projectPath);
+  }
+  if (toolName === DECISION_REQUEST_TOOL_NAME) {
+    return describeDecisionRequest(getService(), describeCommit, workPlansDb, call, {
+      sessionId: run.sessionId, projectPath, now: new Date().toISOString(),
+    });
+  }
+  if (toolName !== PIPELINE_SUBMIT_TOOL_NAME) return null;
+  return describePipelineSubmit(getService(), pipelineGit, call, projectPath);
+}
+
+/**
+ * True for the tools only a person may approve (plan_propose,
+ * decision_request): the Claude provider asks for them even when an allow
+ * rule, a remembered answer or the permission mode would let them through.
+ */
+export function isPersonOnlyRemoteRunTool(toolName: string): boolean {
+  return PERSON_ONLY_TOOL_NAMES.has(toolName);
+}
+
+/**
+ * Whether the session's approved plan lets this call through without asking
+ * (a pipeline_submit of exactly the plan's steps, within its run limit). When
+ * it does, the run is counted and logged in the channel. `shown` is what
+ * describeRemoteRunToolForApproval returned. Used by the Claude provider's
+ * permission callback before it asks the user.
+ */
+export function autoApproveRemoteRunTool(toolName: string, shown: Record<string, unknown> | null, run: CallContext): boolean {
   try {
-    const plan = await planPipeline(getService(), pipelineGit, projectPath, call.commit);
-    return {
-      ...call,
-      commit: plan.commit,
-      steps: plan.steps.map((step) => ({ step: step.name, runner: step.runner, run: step.command })),
-      ...(plan.omittedSubmodules.length > 0 ? { omittedSubmodules: plan.omittedSubmodules } : {}),
-    };
+    return getWorkPlans().autoApprove(toolName, shown, run) !== null;
   } catch (error) {
-    return { ...call, problem: error instanceof Error ? error.message : String(error) };
+    console.warn('[remote-run] plan check failed:', error);
+    return false;
+  }
+}
+
+/**
+ * Records a person's answer to a plan or decision prompt (plan.approved,
+ * plan.rejected, decision) and returns the input the tool should run with,
+ * or null to keep the call's own. Used by the Claude provider's permission
+ * callback once the user answered.
+ */
+export function recordRemoteRunToolAnswer(
+  toolName: string,
+  shown: Record<string, unknown> | null,
+  answer: PromptAnswer,
+  run: CallContext,
+): Record<string, unknown> | null {
+  try {
+    return getWorkPlans().recordAnswer(toolName, shown, answer, run);
+  } catch (error) {
+    console.warn('[remote-run] could not record the answer:', error);
+    return null;
   }
 }
 

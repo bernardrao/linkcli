@@ -3,6 +3,7 @@ import { BellRing, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { NavigateFunction } from 'react-router-dom';
 
+import { PERSON_ONLY_TOOL_NAMES } from '@/shared/constants';
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { ReasonPrompt } from '@/shared/ui';
 import type { AppTab, PendingInputItem, Project } from '@/shared/types';
@@ -71,6 +72,9 @@ const wantsLabelLists = (context: unknown): boolean =>
  * the request cannot be remembered.
  */
 function readAlwaysRule(item: PendingInputItem): { label: string; rememberEntry: string; saveClaudeRule: boolean } | null {
+  if (PERSON_ONLY_TOOL_NAMES.has(item.toolName)) {
+    return null;
+  }
   const always = readAlwaysPatterns(item.context);
   if (always) {
     return always.length > 0 ? { label: always.join(', '), rememberEntry: 'always', saveClaudeRule: false } : null;
@@ -95,7 +99,7 @@ const quietButton = `${buttonBase} font-normal text-muted-foreground hover:bg-mu
  * the URL) with what the agent said just before asking, and offers the
  * answers in place: Allow once / Always allow / Deny / Deny with a reason
  * (a short note the agent gets back) for a tool permission,
- * Build / Revise for a plan, the options of a single single-choice question. "Open" goes to the
+ * Build / Revise for a plan (a LinkCli work plan or decision only links to its card in the chat), the options of a single single-choice question. "Open" goes to the
  * session's chat for anything richer; "Later" hides that one request from the
  * pop-up (the Chat tab keeps its badge until it is answered).
  */
@@ -161,6 +165,16 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
           </button>
           {laterButton}
           {openButton(false)}
+        </>
+      );
+    }
+
+    // A work plan or a decision is answered on its card in the chat, where all of it shows.
+    if (kind === 'permission' && PERSON_ONLY_TOOL_NAMES.has(item.toolName)) {
+      return (
+        <>
+          {openButton(true)}
+          {laterButton}
         </>
       );
     }

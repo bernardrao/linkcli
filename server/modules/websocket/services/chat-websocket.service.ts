@@ -946,7 +946,8 @@ function handlePermissionResponse(
     }
     return;
   }
-  dependencies.runtime.resolveToolApproval(data.requestId, decision);
+  // The reason also reaches the run, which records a rejected plan or decision with it.
+  dependencies.runtime.resolveToolApproval(data.requestId, { ...decision, reason: reason || undefined });
 }
 
 /** A rough, human label for the device a page runs on, from its user agent. */

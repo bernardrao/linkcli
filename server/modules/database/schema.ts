@@ -308,6 +308,31 @@ CREATE INDEX IF NOT EXISTS idx_claude_context_windows_updated ON claude_context_
 `;
 
 /**
+ * Work plans the user approved for an architect session (plan_propose). The
+ * steps (name, role, command) are kept as approved, so a later commit whose
+ * pipeline config differs is not covered by the plan.
+ */
+export const WORK_PLANS_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS work_plans (
+    plan_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_path TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    scope_json TEXT NOT NULL,
+    steps_json TEXT NOT NULL,
+    base_commit TEXT NOT NULL,
+    max_runs INTEGER NOT NULL,
+    runs_used INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    close_reason TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_work_plans_session ON work_plans(session_id, project_path, status);
+`;
+
+/**
  * Remote Run jobs: commands run on a runner machine over ssh. The output itself
  * lives in a log file under the app data dir; `log_bytes` is how much of the
  * runner's log has been copied there, so following resumes after a dropped

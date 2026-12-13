@@ -128,7 +128,9 @@ function JobCard({ group }: { group: EventGroup }) {
       {requested && (
         <EventLine event={requested}>
           {t('channel.jobRequested')}
-          {approval
+          {approval?.auto
+            ? ` · ${t('channel.autoApproved', { plan: text(approval.planId).slice(0, 8) || '?' })}`
+            : approval
             ? ` · ${t('channel.approvedBy', { user: text(approval.answeredBy) || '?', device: text(approval.device) || '?' })}${text(approval.ts) ? ` (${formatTime(text(approval.ts))})` : ''}`
             : ` · ${t('channel.noApproval')}`}
         </EventLine>
@@ -209,6 +211,77 @@ function InputCard({ group }: { group: EventGroup }) {
   );
 }
 
+/**
+ * A work plan: approved (goal, scope, steps, run budget) or rejected with the
+ * reason, followed by each pipeline run it let through without asking.
+ */
+function PlanCard({ group }: { group: EventGroup }) {
+  const { t } = useTranslation('common');
+  const approved = find(group, 'plan.approved');
+  const rejected = find(group, 'plan.rejected');
+  const autoRuns = group.events.filter((event) => event.kind === 'job.auto_approved');
+  const first = group.events[0];
+  const body = (approved ?? rejected ?? first).body;
+  const scope = Array.isArray(body.scope) ? body.scope.filter((entry): entry is string => typeof entry === 'string') : [];
+  const steps = Array.isArray(body.steps)
+    ? body.steps.map((entry) => (entry && typeof entry === 'object' ? text((entry as Record<string, unknown>).name) : '')).filter(Boolean)
+    : [];
+
+  return (
+    <div className={cn('rounded-md border border-l-4 border-border bg-card p-3', ROLE_BORDERS[first.fromRole])} data-testid="channel-plan-card">
+      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="font-medium uppercase tracking-wide">{t('channel.plan')}</span>
+        {text(body.planId) && <span className="font-mono">{text(body.planId).slice(0, 8)}</span>}
+      </div>
+      {text(body.goal) && <p className="mb-1 text-sm font-medium">{text(body.goal)}</p>}
+      {scope.length > 0 && <p className="mb-1 text-xs text-muted-foreground">{t('channel.planScope', { scope: scope.join(', ') })}</p>}
+      {approved && (
+        <EventLine event={approved}>
+          <span className={cn('font-medium', STATUS_STYLES.succeeded)}>{t('channel.planApproved')}</span>
+          {` · ${t('channel.planBudget', { steps: steps.join(' → ') || '?', runs: numberOrNull(body.maxRuns) ?? '?' })}`}
+          {text(body.expiresAt) && <span className="block text-xs text-muted-foreground">{t('channel.planUntil', { time: formatTime(text(body.expiresAt)) })}</span>}
+        </EventLine>
+      )}
+      {rejected && (
+        <EventLine event={rejected}>
+          <span className={cn('font-medium', STATUS_STYLES.failed)}>{t('channel.planRejected')}</span>
+          {text(rejected.body.reason) && <span className="block text-xs text-muted-foreground">{t('channel.reasonLabel', { reason: text(rejected.body.reason) })}</span>}
+        </EventLine>
+      )}
+      {autoRuns.map((event) => (
+        <EventLine key={event.seq} event={event}>
+          {t('channel.planRun', { run: numberOrNull(event.body.run) ?? '?', max: numberOrNull(event.body.maxRuns) ?? '?' })}
+          {text(event.body.commit) && <code className="ml-1 rounded bg-muted px-1 font-mono text-xs">{text(event.body.commit).slice(0, 12)}</code>}
+        </EventLine>
+      ))}
+    </div>
+  );
+}
+
+/** The person's verdict on a finished pipeline: approved, or sent back with the reason the architect got. */
+function DecisionCard({ group }: { group: EventGroup }) {
+  const { t } = useTranslation('common');
+  return (
+    <div className={cn('rounded-md border border-l-4 border-border bg-card p-3', ROLE_BORDERS[group.events[0].fromRole])} data-testid="channel-decision-card">
+      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="font-medium uppercase tracking-wide">{t('channel.decision')}</span>
+        {text(group.events[0].body.commit) && <code className="font-mono">{text(group.events[0].body.commit).slice(0, 12)}</code>}
+      </div>
+      {group.events.map((event) => {
+        const approved = event.body.verdict === 'approved';
+        return (
+          <EventLine key={event.seq} event={event}>
+            <span className={cn('font-medium', approved ? STATUS_STYLES.succeeded : STATUS_STYLES.failed)}>
+              {approved ? t('channel.decisionApproved') : t('channel.decisionRejected')}
+            </span>
+            {text(event.body.reason) && <span className="block text-xs text-muted-foreground">{t('channel.reasonLabel', { reason: text(event.body.reason) })}</span>}
+          </EventLine>
+        );
+      })}
+    </div>
+  );
+}
+
 function OtherCard({ group }: { group: EventGroup }) {
   return (
     <div className={cn('rounded-md border border-l-4 border-border bg-card p-3', ROLE_BORDERS[group.events[0].fromRole])}>
@@ -224,8 +297,10 @@ function OtherCard({ group }: { group: EventGroup }) {
 
 function GroupCard({ group }: { group: EventGroup }) {
   const kind = group.events[0].kind;
+  if (kind.startsWith('plan.') || kind === 'job.auto_approved') return <PlanCard group={group} />;
   if (kind.startsWith('job.')) return <JobCard group={group} />;
   if (kind.startsWith('input.')) return <InputCard group={group} />;
+  if (kind === 'decision') return <DecisionCard group={group} />;
   return <OtherCard group={group} />;
 }
 
@@ -237,7 +312,7 @@ type ChannelTimelineProps = {
 /**
  * Used by the project workspace's Channel tab: the selected session's channel
  * log as a collaboration record — each Remote Run job and each permission request
- * folded into one card, every line tagged with the role that wrote it, when,
+ * folded into one card (work plans and decisions too), every line tagged with the role that wrote it, when,
  * and from which machine. Follows new events live.
  */
 export function ChannelTimeline({ sessionId, isVisible }: ChannelTimelineProps) {

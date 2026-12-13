@@ -8,7 +8,8 @@ import { getClaudeSettings } from '@/modules/chat/utils/chatStorage';
 import { getPermissionPanel, registerPermissionPanel } from '@/modules/chat/tools/configs/permissionPanelRegistry';
 import { AskUserQuestionPanel } from '@/modules/chat/tools/InteractiveRenderers/AskUserQuestionPanel';
 import { McpElicitationPanel } from '@/modules/chat/tools/InteractiveRenderers/McpElicitationPanel';
-import { MCP_ELICITATION_TOOL_NAME } from '@/shared/constants';
+import { DecisionPanel, PlanProposalPanel } from '@/modules/chat/tools/InteractiveRenderers/WorkPlanPanels';
+import { DECISION_REQUEST_TOOL_NAME, MCP_ELICITATION_TOOL_NAME, PLAN_PROPOSE_TOOL_NAME } from '@/shared/constants';
 import { ReasonPrompt } from '@/shared/ui';
 import {
   Confirmation,
@@ -20,6 +21,8 @@ import {
 
 registerPermissionPanel('AskUserQuestion', AskUserQuestionPanel);
 registerPermissionPanel(MCP_ELICITATION_TOOL_NAME, McpElicitationPanel);
+registerPermissionPanel(PLAN_PROPOSE_TOOL_NAME, PlanProposalPanel);
+registerPermissionPanel(DECISION_REQUEST_TOOL_NAME, DecisionPanel);
 
 type PermissionRequestsBannerProps = {
   pendingPermissionRequests: PendingPermissionRequest[];
@@ -46,7 +49,7 @@ const PatternList = ({ patterns }: { patterns: string[] }) => (
   </span>
 );
 
-type PipelineStepShown = { step: string; runner: string; run: string };
+type PipelineStepShown = { step: string; role?: string; runner: string; run: string };
 
 /**
  * A pipeline_submit request as the server filled it in: the commit and each
@@ -81,7 +84,7 @@ const PipelineRequest = ({ request }: { request: NonNullable<ReturnType<typeof r
     )}
     {request.steps.map((step, index) => (
       <div key={`${step.step}-${index}`} className="break-all">
-        {index + 1}. {step.step} @ {step.runner}: <code className="rounded bg-muted px-1 py-0.5 text-foreground">{step.run}</code>
+        {index + 1}. {step.step}{step.role ? ` (${step.role})` : ''} @ {step.runner}: <code className="rounded bg-muted px-1 py-0.5 text-foreground">{step.run}</code>
       </div>
     ))}
   </div>

@@ -47,6 +47,20 @@ export async function resolveCommit(projectPath: string, revision: string): Prom
 }
 
 /**
+ * What a decision card shows about a commit: its subject line and a short
+ * diffstat of the project's files, against its first parent. Used by the
+ * decision_request approval prompt.
+ */
+export async function describeCommit(projectPath: string, commit: string): Promise<{ subject: string; stat: string }> {
+  if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error(`"${commit}" is not a full commit id`);
+  const subject = (await git(projectPath, ['log', '-1', '--format=%s', commit])).stdout.trim();
+  const statLines = (await git(projectPath, ['show', '--stat=100', '--relative', '--format=', commit])).stdout
+    .split('\n').filter((line) => line.trim());
+  const shown = statLines.length > 30 ? [...statLines.slice(0, 25), '…', ...statLines.slice(-1)] : statLines;
+  return { subject, stat: shown.join('\n') };
+}
+
+/**
  * A file of the project as `commit` has it (path relative to the project), or
  * null when that commit has no such file. Used for the pipeline config.
  */

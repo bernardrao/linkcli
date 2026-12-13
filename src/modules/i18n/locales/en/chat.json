@@ -524,5 +524,21 @@
     "customModelsOnlyHint": "Hide the built-in {{provider}} models from every model picker and make your first model the default. Built-in models stay listed until you add a model.",
     "builtInModelsHidden": "Hidden from model pickers while “Use only my models” is on.",
     "customModelsOnlyFailed": "Unable to change this setting."
+  },
+  "workPlan": {
+    "planTitle": "Approve a work plan",
+    "scope": "Scope",
+    "budget": "Until you approve a decision or {{hours}}h pass, up to {{runs}} runs of exactly these steps start without asking. Anything else still asks.",
+    "baseCommit": "From commit",
+    "approvePlan": "Approve plan",
+    "rejectPlan": "Reject…",
+    "decisionTitle": "Decide on this change",
+    "tests": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped",
+    "inPlan": "Plan: {{goal}} ({{used}} of {{max}} runs used)",
+    "architectSays": "The agent says",
+    "changedFiles": "Changed files",
+    "approve": "Approve",
+    "sendBack": "Send back…",
+    "reasonPlaceholder": "What should change? The agent will see this"
   }
 }

@@ -197,6 +197,15 @@ export const MCP_GLOBAL_SUPPORTED_TRANSPORTS: McpTransport[] = ['stdio', 'http']
  */
 export const MCP_ELICITATION_TOOL_NAME = 'McpElicitation';
 
+/**
+ * LinkCli's own prompts that only a person may answer: a work plan to approve
+ * and the decision on a finished pipeline. The chat banner draws them as cards
+ * (no "always allow"), and the workspace pop-up only links to them.
+ */
+export const PLAN_PROPOSE_TOOL_NAME = 'mcp__linkcli__plan_propose';
+export const DECISION_REQUEST_TOOL_NAME = 'mcp__linkcli__decision_request';
+export const PERSON_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([PLAN_PROPOSE_TOOL_NAME, DECISION_REQUEST_TOOL_NAME]);
+
 /** Whether a provider honours an MCP server's working-directory setting; the form hides the field when it does not. */
 export const MCP_SUPPORTS_WORKING_DIRECTORY: Record<McpProvider, boolean> = {
   claude: false,

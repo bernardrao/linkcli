@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
 import type { PipelineGit } from '@/modules/remote-run/remote-run.pipeline.js';
+import type { WorkPlans } from '@/modules/remote-run/remote-run.plans.js';
 import { chooseToolRunner, createRemoteRunMcpServer, runnersForTools } from '@/modules/remote-run/remote-run.tools.js';
 import type { RemoteRunner } from '@/shared/types.js';
 
@@ -64,4 +65,14 @@ test('Claude reaches builder and tester runners only through pipeline_submit', (
   assert.deepEqual(toolNames([runner('gpu')]), ['remote_run', 'remote_job', 'remote_cancel']);
   assert.deepEqual(toolNames([runner('gpu'), runner('box-builder', 'builder')]),
     ['remote_run', 'pipeline_submit', 'pipeline_status', 'remote_job', 'remote_cancel']);
+});
+
+test('with plan bookkeeping, pipeline runners also bring plan_propose and decision_request', () => {
+  const plans = {} as WorkPlans;
+  const names = (runners: RemoteRunner[]) => Object.keys((createRemoteRunMcpServer(
+    serviceWith(runners, null), {} as PipelineGit, { projectPath: '/p' }, plans,
+  ).instance as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
+  assert.deepEqual(names([runner('box-builder', 'builder')]),
+    ['pipeline_submit', 'pipeline_status', 'plan_propose', 'decision_request', 'remote_job', 'remote_cancel']);
+  assert.deepEqual(names([runner('gpu')]), ['remote_run', 'remote_job', 'remote_cancel'], 'no pipeline, no plan');
 });

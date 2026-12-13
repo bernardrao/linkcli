@@ -311,3 +311,15 @@ test('a plan can be approved or sent back for revision in place', () => {
     ['r2', false, 'User asked to revise the plan'],
   ]);
 });
+
+test('a work plan or decision only links to its card in the chat', () => {
+  render(app());
+  emit({ kind: 'input_pending', requestId: 'r1', sessionId: 's1', provider: 'claude', toolName: 'mcp__linkcli__decision_request', input: { pipelineId: 'p1' } });
+  assert.equal(alertCount(), 1);
+  assert.equal(screen.queryByRole('button', { name: 'Allow once' }), null);
+  assert.equal(screen.queryByRole('button', { name: 'Always allow' }), null);
+  assert.equal(screen.queryByText(/Always allow covers/), null);
+  fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+  assert.deepEqual(mainState.setActiveTab.mock.calls, [['chat']]);
+  assert.equal(sendMessage.mock.calls.length, 0);
+});

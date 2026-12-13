@@ -39,7 +39,14 @@ import {
   notifyUserIfEnabled
 } from '@/modules/notifications/index.js';
 import { sessionHistoryCache } from '@/modules/providers/services/session-history-cache.service.js';
-import { createRemoteRunToolsForRun, describeRemoteRunToolForApproval, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/index.js';
+import {
+  autoApproveRemoteRunTool,
+  createRemoteRunToolsForRun,
+  describeRemoteRunToolForApproval,
+  isPersonOnlyRemoteRunTool,
+  recordRemoteRunToolAnswer,
+  REMOTE_RUN_MCP_SERVER_NAME,
+} from '@/modules/remote-run/index.js';
 import {
   getReportedClaudeContextWindow,
   rememberClaudeContextWindow
@@ -1543,10 +1550,23 @@ async function queryClaudeSDK(
     // auto-approves them and the model acts on a generated answer. Move these
     // tools to a PreToolUse hook (runs before the mode check) if we need them
     // to work in those modes.
+    // A plan or a decision is only ever approved by a person: an allow rule in
+    // the settings must not let the SDK pass them without calling canUseTool.
+    if (Array.isArray(sdkOptions.allowedTools)) {
+      sdkOptions.allowedTools = sdkOptions.allowedTools.filter((entry: string) => !isPersonOnlyRemoteRunTool(entry));
+    }
+    const remoteRunCall = { projectPath: options.cwd as string | undefined, sessionId: sessionId || null };
+
     sdkOptions.canUseTool = async (toolName: string, input: unknown, context?: { signal?: AbortSignal }) => {
       const requiresInteraction = TOOLS_REQUIRING_INTERACTION.has(toolName);
+      // plan_propose / decision_request: asked every time, with no timeout (a decision can wait for hours).
+      const personOnly = isPersonOnlyRemoteRunTool(toolName);
 
-      if (!requiresInteraction) {
+      if (personOnly && (sdkOptions.disallowedTools || []).some((entry: string) => matchesToolPermission(entry, toolName, input))) {
+        return { behavior: 'deny', message: 'Tool disallowed by settings' };
+      }
+
+      if (!requiresInteraction && !personOnly) {
         if (sdkOptions.permissionMode === 'bypassPermissions') {
           return { behavior: 'allow', updatedInput: input };
         }
@@ -1566,9 +1586,15 @@ async function queryClaudeSDK(
         }
       }
 
+      // A pipeline run is approved by its commands, not just its commit id; a
+      // plan by the steps it covers; a decision by the results the server read.
+      const described = await describeRemoteRunToolForApproval(toolName, input, remoteRunCall).catch(() => null);
+      // A pipeline run inside the plan the user approved goes ahead without asking (logged in the channel).
+      if (autoApproveRemoteRunTool(toolName, described, remoteRunCall)) {
+        return { behavior: 'allow', updatedInput: input };
+      }
       const requestId = createRequestId();
-      // A pipeline run is approved by its commands, not just its commit id.
-      const shownInput = (await describeRemoteRunToolForApproval(toolName, input, options.cwd).catch(() => null)) ?? input;
+      const shownInput = described ?? input;
       ws.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input: shownInput, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
       emitNotification(notificationEvent({
         provider: 'claude',
@@ -1582,7 +1608,7 @@ async function queryClaudeSDK(
       }));
 
       const decision = await waitForToolApproval(requestId, {
-        timeoutMs: requiresInteraction ? 0 : undefined,
+        timeoutMs: requiresInteraction || personOnly ? 0 : undefined,
         signal: context?.signal,
         metadata: {
           // Keyed by the app session id so `chat.subscribe` can look pending
@@ -1610,6 +1636,23 @@ async function queryClaudeSDK(
       // replays the `permission_request` with nothing to retract it and the
       // already-answered prompt resurrects.
       ws.send(createNormalizedMessage({ kind: 'permission_resolved', requestId, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
+
+      if (personOnly) {
+        // Recorded here, where a person answered, and handed to the tool as its approval id.
+        const approval = recordRemoteRunToolAnswer(
+          toolName,
+          described,
+          { allow: Boolean(decision.allow), reason: typeof decision.reason === 'string' ? decision.reason : null },
+          remoteRunCall,
+        );
+        if (!decision.allow) {
+          return { behavior: 'deny', message: decision.message ?? 'User denied tool use' };
+        }
+        // Only the server writes approval_id; whatever the call or the page put there is dropped.
+        const callInput: AnyRecord = { ...((input && typeof input === 'object' ? input : {}) as AnyRecord) };
+        delete callInput.approval_id;
+        return { behavior: 'allow', updatedInput: { ...callInput, ...(approval ?? {}) } };
+      }
 
       if (decision.allow) {
         if (decision.rememberEntry && typeof decision.rememberEntry === 'string') {

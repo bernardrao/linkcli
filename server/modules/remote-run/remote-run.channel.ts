@@ -1,12 +1,13 @@
 import { isTerminalJob, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
-import { PIPELINE_SUBMIT_TOOL_NAME, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/remote-run.tools.js';
+import { PIPELINE_SUBMIT_TOOL_NAME, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/remote-run.names.js';
 import type { ChannelEvent, ChannelEventInput, ChannelRole, RemoteRunJob } from '@/shared/types.js';
 
 /**
  * Writes each Remote Run job's life into its session's channel:
  *
  *   job.requested  when Claude (or a page) submits it, linked to the permission
- *                  answer that allowed it when there was one
+ *                  answer that allowed it when there was one, or to the
+ *                  approved plan that let a pipeline run through
  *   job.started    when the command is running on the runner
  *   job.finished   with the status, exit code, duration and the end of the output
  *
@@ -67,16 +68,22 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
     return stage;
   };
 
-  // A pipeline step was allowed by the pipeline_submit answer for its commit; a plain job by the remote_run answer for its command.
+  // A pipeline step was allowed by the pipeline_submit answer for its commit, or
+  // by the approved plan (job.auto_approved); a plain job by the remote_run answer for its command.
   const findApproval = (job: RemoteRunJob, sessionId: string): ChannelEvent | null => channel.findLatest(
     sessionId,
-    (event) => event.kind === 'input.answered'
+    (event) => (event.kind === 'input.answered'
       && event.body.allow === true
       && (job.pipelineId
         ? event.body.toolName === PIPELINE_SUBMIT_TOOL_NAME && readInputField(event, 'commit') === job.commit
-        : event.body.toolName === REMOTE_RUN_TOOL_NAME && readInputField(event, 'command') === job.command),
+        : event.body.toolName === REMOTE_RUN_TOOL_NAME && readInputField(event, 'command') === job.command))
+      || (Boolean(job.pipelineId) && event.kind === 'job.auto_approved' && event.body.commit === job.commit),
     APPROVAL_LOOKBACK_EVENTS,
   );
+
+  const describeApproval = (approval: ChannelEvent) => (approval.kind === 'job.auto_approved'
+    ? { seq: approval.seq, planId: approval.body.planId ?? null, auto: true, ts: approval.ts }
+    : { seq: approval.seq, answeredBy: approval.body.answeredBy ?? null, device: approval.body.device ?? null, ts: approval.ts });
 
   const roleOf = (job: RemoteRunJob): ChannelRole => (job.pipelineId
     ? service.getRunners().runners.find((runner) => runner.name === job.runner)?.role ?? 'system'
@@ -139,9 +146,7 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
           runner: job.runner,
           command: job.command,
           projectPath: job.projectPath,
-          approval: approval
-            ? { seq: approval.seq, answeredBy: approval.body.answeredBy ?? null, device: approval.body.device ?? null, ts: approval.ts }
-            : null,
+          approval: approval ? describeApproval(approval) : null,
         },
       });
     }

@@ -1037,7 +1037,7 @@ export type PermissionPanelProps = {
   agentLabel?: string;
   onDecision: (
     requestIds: string | string[],
-    decision: { allow?: boolean; message?: string; updatedInput?: unknown },
+    decision: { allow?: boolean; message?: string; reason?: string; updatedInput?: unknown },
   ) => void;
 };
 

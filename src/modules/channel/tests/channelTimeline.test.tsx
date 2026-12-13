@@ -117,3 +117,27 @@ test('a reconnect retries a first load that failed', async () => {
   await screen.findByText('late.note');
   expect(screen.queryByText('down')).toBeNull();
 });
+
+test('folds a work plan with the runs it let through, and shows a decision with its reason', async () => {
+  stored = [
+    event(1, { kind: 'plan.approved', fromRole: 'decider', correlationId: 'p1', body: { planId: 'p1', goal: 'Fix the login bug', scope: ['server/auth'], steps: [{ name: 'build' }, { name: 'test' }], maxRuns: 5, expiresAt: '2026-12-13T05:00:00.000Z' } }),
+    event(2, { kind: 'job.auto_approved', correlationId: 'p1', body: { planId: 'p1', commit: '1a2b3c4d5e6f7a8b', run: 1, maxRuns: 5 } }),
+    event(3, { kind: 'job.requested', fromRole: 'architect', correlationId: 'j1', body: { command: 'make', runner: 'runner1', approval: { seq: 2, planId: 'p1', auto: true, ts: '2026-12-12T05:00:00.000Z' } } }),
+    event(4, { kind: 'decision', fromRole: 'decider', correlationId: 'pipe1', body: { verdict: 'rejected', reason: 'add a test', pipelineId: 'pipe1', commit: '1a2b3c4d5e6f7a8b' } }),
+  ];
+  const { ChannelTimeline } = await import('@/modules/channel');
+  render(<ChannelTimeline sessionId="s1" isVisible />);
+  await screen.findByTestId('channel-plan-card');
+
+  const plan = screen.getByTestId('channel-plan-card');
+  expect(plan.textContent).toContain('Fix the login bug');
+  expect(plan.textContent).toContain('channel.planApproved');
+  expect(plan.textContent).toContain('channel.planRun');
+  // The job the plan let through says so instead of "no recorded approval".
+  expect(screen.getByText(/channel\.autoApproved/)).toBeTruthy();
+  expect(screen.queryByText(/channel\.noApproval/)).toBeNull();
+
+  const decision = screen.getByTestId('channel-decision-card');
+  expect(decision.textContent).toContain('channel.decisionRejected');
+  expect(decision.textContent).toContain('channel.reasonLabel');
+});

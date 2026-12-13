@@ -19,6 +19,7 @@ import {
   USER_PREFERENCES_TABLE_SCHEMA_SQL,
   USER_NOTIFICATION_PREFERENCES_TABLE_SCHEMA_SQL,
   VAPID_KEYS_TABLE_SCHEMA_SQL,
+  WORK_PLANS_TABLE_SCHEMA_SQL,
 } from '@/modules/database/schema.js';
 
 const SQLITE_UUID_SQL = `
@@ -581,6 +582,7 @@ export const runMigrations = (db: Database) => {
     }
     db.exec(CHANNEL_EVENTS_TABLE_SCHEMA_SQL);
     db.exec(CLAUDE_CONTEXT_WINDOWS_TABLE_SCHEMA_SQL);
+    db.exec(WORK_PLANS_TABLE_SCHEMA_SQL);
 
     db.exec('CREATE INDEX IF NOT EXISTS idx_session_ids_lookup ON sessions(session_id)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_provider_session_id ON sessions(provider_session_id)');

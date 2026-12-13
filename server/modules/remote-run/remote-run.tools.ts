@@ -2,6 +2,13 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 
 import {
+  DEFAULT_PLAN_RUNS,
+  MAXIMUM_PLAN_RUNS,
+  PIPELINE_SUBMIT_TOOL_NAME,
+  PLAN_LIFETIME_HOURS,
+  REMOTE_RUN_MCP_SERVER_NAME,
+} from '@/modules/remote-run/remote-run.names.js';
+import {
   findPipelineJobs,
   isPipelineFinished,
   planPipeline,
@@ -10,14 +17,12 @@ import {
   waitForPipeline,
   type PipelineGit,
 } from '@/modules/remote-run/remote-run.pipeline.js';
+import type { WorkPlans } from '@/modules/remote-run/remote-run.plans.js';
 import { isTerminalJob, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
 import type { RemoteRunJob, RemoteRunner } from '@/shared/types.js';
 
-/** The MCP server name; Claude sees the tools as mcp__linkcli__remote_run etc. */
-export const REMOTE_RUN_MCP_SERVER_NAME = 'linkcli';
-
-/** The full tool name the approval prompt and the channel log know pipeline_submit by. */
-export const PIPELINE_SUBMIT_TOOL_NAME = `mcp__${REMOTE_RUN_MCP_SERVER_NAME}__pipeline_submit`;
+// Re-exported for callers that already import them from here.
+export { PIPELINE_SUBMIT_TOOL_NAME, REMOTE_RUN_MCP_SERVER_NAME };
 
 // A full commit id (SHA-1 or SHA-256 repositories): the approval and the run
 // must resolve to the same commit, which a branch name or HEAD cannot promise.
@@ -138,14 +143,19 @@ export function chooseToolRunner(service: RemoteRunService, requested: string | 
   };
 }
 
+const APPROVAL_ID_FIELD = z.string().optional()
+  .describe('Filled in by LinkCli when the user approves the prompt; leave it out.');
+
 /**
  * Builds the in-process MCP server for one Claude run in `projectPath`. A new
  * instance per run: an MCP server object belongs to a single connection.
+ * With `plans`, the pipeline tools come with plan_propose and decision_request.
  */
 export function createRemoteRunMcpServer(
   service: RemoteRunService,
   git: PipelineGit,
   run: { projectPath: string; sessionId?: string | null },
+  plans?: WorkPlans,
 ) {
   const { runners, defaultRunner } = runnersForTools(service);
   const runnerList = runners
@@ -166,6 +176,12 @@ export function createRemoteRunMcpServer(
       `Build pipeline runners: ${roleList}. They only run the steps of ${PIPELINE_CONFIG_FILE} for a commit:`,
       'commit your change, then call pipeline_submit with the full commit id (git rev-parse HEAD).',
     );
+    if (plans) {
+      instructions.push(
+        'Before changing code for a task, propose your plan with plan_propose: once the user approves it, pipeline runs inside the plan start without asking.',
+        'When a pipeline has finished and the change is ready for the user\'s verdict, call decision_request.',
+      );
+    }
   }
 
   const remoteRunTool = tool(
@@ -204,6 +220,67 @@ export function createRemoteRunMcpServer(
     },
   );
 
+  const context = () => ({ sessionId: run.sessionId ?? null, projectPath: run.projectPath });
+  // After a finished pipeline: how to hand it to the user.
+  const decisionHint = (jobs: RemoteRunJob[], pipelineId: string) => (plans && isPipelineFinished(jobs)
+    ? `\n\nIf this is ready for the user's verdict, call decision_request with pipeline_id="${pipelineId}" and a short summary; otherwise fix, commit and submit again.`
+    : '');
+
+  const planTools = plans ? [
+    tool(
+      'plan_propose',
+      [
+        'Asks the user to approve your plan once, before you change code for a task: the goal and what you will touch.',
+        `The approval covers the pipeline steps of ${PIPELINE_CONFIG_FILE} as HEAD has them now (shown to the user with their commands):`,
+        `while the plan is open, pipeline_submit runs of exactly those steps start without asking, up to max_runs (default ${DEFAULT_PLAN_RUNS}) within ${PLAN_LIFETIME_HOURS} hours.`,
+        'A commit that changes the pipeline steps, and anything else (remote_run, other tools), still asks.',
+        'A new plan replaces the open one. If the user rejects the plan, the reason comes back as the answer: revise and propose again.',
+      ].join(' '),
+      {
+        goal: z.string().min(1).max(2000).describe('What the change is for and what it will do, in a few sentences'),
+        scope: z.array(z.string().min(1).max(300)).max(50).describe('Files, modules or areas you expect to change'),
+        max_runs: z.number().int().min(1).max(MAXIMUM_PLAN_RUNS).optional()
+          .describe(`How many pipeline runs the plan allows (default ${DEFAULT_PLAN_RUNS})`),
+        approval_id: APPROVAL_ID_FIELD,
+      },
+      async (args) => {
+        const plan = plans.confirmPlan(args.approval_id, context());
+        if (!plan) {
+          return textResult([
+            'The plan was not recorded: only the user answering the approval prompt records a plan, and this call was not answered by a person',
+            '(for example because the session skips permission prompts). Each pipeline_submit will ask the user instead.',
+          ].join(' '), true);
+        }
+        return textResult([
+          `Plan ${plan.planId} approved.`,
+          `Until ${plan.expiresAt}, up to ${plan.maxRuns} pipeline runs of these steps start without asking: ${plan.steps.map((step) => `${step.name} (${step.run})`).join('; ')}.`,
+          'Make the change, commit it and call pipeline_submit with the full commit id. When a pipeline has finished, call decision_request.',
+        ].join('\n'));
+      },
+    ),
+    tool(
+      'decision_request',
+      [
+        'Hands a finished pipeline run to the user for the final verdict.',
+        'The user sees the commit, its diffstat, each step\'s result and the test counts as LinkCli read them, and your summary.',
+        'Approving closes the plan. Rejecting returns the user\'s reason as the answer: change the code accordingly, commit, run pipeline_submit again (the open plan still covers it) and ask again.',
+      ].join(' '),
+      {
+        pipeline_id: z.string().min(1),
+        summary: z.string().min(1).max(4000).describe('What changed and why, and anything the user should check'),
+        approval_id: APPROVAL_ID_FIELD,
+      },
+      async (args) => {
+        const jobs = findPipelineJobs(service, run.projectPath, args.pipeline_id);
+        if (jobs.length === 0) return textResult(`No pipeline ${args.pipeline_id} in this project`, true);
+        if (!plans.confirmDecision(args.approval_id, { ...context(), pipelineId: args.pipeline_id })) {
+          return textResult('The decision was not recorded: only the user answering the approval prompt makes a decision, and this call was not answered by a person.', true);
+        }
+        return textResult(`The user approved commit ${jobs[0].commit ?? ''} (pipeline ${args.pipeline_id}). The plan is closed; propose a new plan for further work.`);
+      },
+    ),
+  ] : [];
+
   const pipelineTools = [
     tool(
       'pipeline_submit',
@@ -235,7 +312,7 @@ export function createRemoteRunMcpServer(
         const omitted = plan.omittedSubmodules.length > 0
           ? `Note: submodules are not sent to runners; these paths are empty there: ${plan.omittedSubmodules.join(', ')}\n`
           : '';
-        return textResult(omitted + await describePipeline(service, submitted.pipelineId, jobs), failed);
+        return textResult(omitted + await describePipeline(service, submitted.pipelineId, jobs) + decisionHint(jobs, submitted.pipelineId), failed);
       },
     ),
     tool(
@@ -251,7 +328,7 @@ export function createRemoteRunMcpServer(
         if (found.length === 0) return textResult(`No pipeline ${args.pipeline_id} in this project`, true);
         const jobs = await waitForPipeline(service, found, clampWait(args.wait_seconds), signalOf(extra));
         const failed = jobs.some((job) => job.status === 'failed' || job.status === 'lost');
-        return textResult(await describePipeline(service, args.pipeline_id, jobs), failed);
+        return textResult(await describePipeline(service, args.pipeline_id, jobs) + decisionHint(jobs, args.pipeline_id), failed);
       },
     ),
   ];
@@ -262,7 +339,7 @@ export function createRemoteRunMcpServer(
     instructions: instructions.join(' '),
     tools: [
       ...(runners.length > 0 ? [remoteRunTool] : []),
-      ...(roleRunners.length > 0 ? pipelineTools : []),
+      ...(roleRunners.length > 0 ? [...pipelineTools, ...planTools] : []),
       tool(
         'remote_job',
         'Shows a Remote Run job: its status, exit code and output. Waits up to wait_seconds for it to finish first. Pass offset (from a previous result) to get only the output after it.',

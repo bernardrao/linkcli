@@ -816,6 +816,8 @@ export type ProviderPermissionDecision = {
   updatedInput?: unknown;
   message?: string;
   rememberEntry?: unknown;
+  /** The person's own words when denying ("Deny with reason"); a rejected plan or decision is recorded with it. */
+  reason?: string;
 };
 
 export type ProviderRuntimePermissionGateway = {
@@ -1994,6 +1996,45 @@ export type RemoteRunJobStore = {
   list(options: { limit: number; projectPath?: string }): RemoteRunJob[];
   /** Jobs not yet finished, oldest first: what a restarted server must pick up again. */
   listUnfinished(): RemoteRunJob[];
+};
+
+/** One pipeline step a work plan covers, exactly as the pipeline config had it when the plan was approved. */
+export type WorkPlanStep = { name: string; role: string; run: string };
+
+/**
+ * A plan the user approved once (plan_propose): what the architect session
+ * will change and which pipeline steps it may then run without asking again.
+ * Stored by the Database module's workPlansDb; the Remote Run module checks a
+ * pipeline_submit call against the session's active plan. A plan stays active
+ * through rejected decisions (the architect revises and reruns) and closes on
+ * an approved decision, a newer plan, its run limit or its expiry.
+ */
+export type WorkPlan = {
+  planId: string;
+  sessionId: string;
+  projectPath: string;
+  goal: string;
+  /** Files, modules or areas the change is meant to touch. */
+  scope: string[];
+  steps: WorkPlanStep[];
+  /** The commit the plan was made against (HEAD at proposal time). */
+  baseCommit: string;
+  maxRuns: number;
+  runsUsed: number;
+  status: 'active' | 'closed';
+  closeReason: string | null;
+  createdAt: string;
+  expiresAt: string;
+  closedAt: string | null;
+};
+
+/** The persistence contract the Remote Run module's work plans need; workPlansDb implements it. */
+export type WorkPlanStore = {
+  insertActive(plan: WorkPlan): void;
+  get(planId: string): WorkPlan | null;
+  getActive(sessionId: string, projectPath: string, now: string): WorkPlan | null;
+  useRun(planId: string, now: string): boolean;
+  close(planId: string, reason: string, now: string): boolean;
 };
 
 //----------------- CHANNEL EVENTS ------------

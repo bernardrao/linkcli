@@ -113,24 +113,27 @@
   配置从**提交里**读，不从工作目录读，所以一次运行完全由提交号决定。
 - [x] 新增 MCP 工具 `pipeline_submit(commit)` 和 `pipeline_status(pipeline_id)`：带角色的 runner 只有通过它才能用。提交号必须是完整的 id（确认时和执行时都解析成同一个提交）。确认卡片的工具输入里列出每一步的 runner 和命令（`describeRemoteRunToolForApproval`），批准的就是这些命令。只有带角色的 runner 时也会挂上这两个工具（D8 时不会）。
 - [x] 流水线由中枢按顺序推进：每一步是一个普通 job，记下前置 job（`after_job_id`）。前一步成功后才开始，失败或取消时，后面的步骤记为"已跳过"，不会碰 runner。顺序存在 job 表里，服务重启后照样接着跑。Runner 页签上显示"步骤 @ 提交"。
-- [ ] 测试完成后进入"等待决策"（跟决策卡片一起做）。
+- [x] 测试完成后进入"等待决策"：流水线跑完时，`pipeline_submit` / `pipeline_status` 的结果末尾提示架构师调用 `decision_request`。
 
 *结论消息*
 - [ ] 统一几类结论消息的格式：
   - `build.result`：成功或失败、耗时、产物（路径、大小、sha256）、日志摘要；
   - `test.report`：通过、失败、跳过的数量，失败用例和摘要；
   - `decision`：批准或打回，附原因。
-- [ ] 打回的原因自动作为下一条消息发给架构师会话。
+- [x] 打回的原因自动交给架构师：不是另发一条消息，而是作为 `decision_request` 工具的拒绝回答（`User denied tool use: <原因>`），架构师在同一轮里直接看到。
+- [ ] `decision` 已按"批准/打回 + 原因"记入 channel；`build.result`、`test.report` 还没有单独的消息（决策卡片上的测试数是服务端从日志末尾读出的，见下）。
 
 *审批：按整个计划（D3）*
-- [ ] 新增"计划"消息 `plan.proposed`：改动目标、要动的文件或模块、要跑的流水线步骤。
-- [ ] 计划卡片：在 iPad 上一次批准（`plan.approved`）或打回（附原因）。
-- [ ] 计划批准后，计划内的 `pipeline_submit` 和流水线步骤自动放行，每次都在 channel 里记一条 `job.auto_approved`，并关联这份计划。
-- [ ] 超出计划的操作（例如任意 `remote_run`，或者不在计划里的步骤）仍然逐条确认。
+- [x] 新增 MCP 工具 `plan_propose(goal, scope, max_runs)`：改动目标、要动的文件或模块、运行次数上限（默认 5，最多 20）。要跑的步骤由服务端从 HEAD 的 `.linkcli/pipeline.json` 读出，连同命令一起显示。没有单独的 `plan.proposed` 消息：提出计划就是一次确认请求（`input.requested`）。
+- [x] 计划卡片：在 iPad 上一次批准（`plan.approved`，计划存进 `work_plans` 表）或拒绝（`plan.rejected`，附原因）。卡片上没有"总是允许"；工作区弹窗只跳到聊天里的卡片。计划 24 小时后失效；同一会话新批准的计划替换旧的。
+- [x] 计划批准后，步骤（名称、角色、命令，顺序也一致）和计划完全相同的 `pipeline_submit` 自动放行，直到用完次数、过期或决策被批准；每次在 channel 里记一条 `job.auto_approved`（关联计划），job 卡片上显示"由计划自动批准"。
+- [x] 超出计划的操作（例如任意 `remote_run`，或者步骤、命令有变化的流水线）仍然逐条确认。
 - [ ] 扩展 `matchesToolPermission`，让放行可以按"是否属于已批准的计划"来判断。放行规则改存到服务端。
+  部分已做：计划判断放在服务端 canUseTool 里（不经过 `matchesToolPermission`）；`plan_propose` / `decision_request` 只能由人回答：从 `allowedTools` 里去掉，不看允许列表和 bypass 捷径，不能"记住"，不超时。处理函数只认服务端在批准时注入的 `approval_id`，没有经过人批准就返回"未记录"。
+  限制：会话处于 bypassPermissions 模式时 SDK 不调 canUseTool，这两个工具只会返回"未记录"，不会被自动当成批准。
 
 *决策视图*
-- [ ] 网页加一个决策卡片：显示提交和改动摘要、构建结果、测试报告，下面是"批准 / 打回（填原因）"。iPad 上也能用。
+- [x] 网页加一个决策卡片（MCP 工具 `decision_request(pipeline_id, summary)`）：提交号和标题、改动文件统计、每一步的结果和耗时、测试数（node --test 的 TAP 汇总和 vitest 的 Tests 行）、所属计划，以及架构师的说明（标明是架构师写的）；下面是"批准 / 打回（填原因）"。除了说明，内容都由服务端读取。批准后计划关闭，channel 记一条 `decision`。
 - [ ] 批准之后的动作（合并到分支、打包发布）先做成可配置的命名任务。
 
 *验收*

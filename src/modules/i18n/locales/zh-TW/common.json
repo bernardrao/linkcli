@@ -405,6 +405,17 @@
     "cancelled": "已撤回：{{reason}}",
     "waiting": "等待回覆",
     "retried": "已讓 AI 重新發起（服務曾重新啟動）",
-    "retryFailed": "沒能讓 AI 重新發起：{{error}}"
+    "retryFailed": "沒能讓 AI 重新發起：{{error}}",
+    "autoApproved": "由計畫 {{plan}} 自動核准",
+    "plan": "工作計畫",
+    "planScope": "範圍：{{scope}}",
+    "planApproved": "計畫已核准",
+    "planBudget": "步驟 {{steps}}，最多 {{runs}} 次無需再問",
+    "planUntil": "有效期至 {{time}}",
+    "planRejected": "計畫被拒絕",
+    "planRun": "計畫放行第 {{run}} / {{max}} 次執行",
+    "decision": "決策",
+    "decisionApproved": "已核准",
+    "decisionRejected": "已退回"
   }
 }

@@ -568,6 +568,17 @@
     "cancelled": "Withdrawn: {{reason}}",
     "waiting": "Waiting for an answer",
     "retried": "Asked the agent to redo it (the server had restarted)",
-    "retryFailed": "Could not ask the agent to redo it: {{error}}"
+    "retryFailed": "Could not ask the agent to redo it: {{error}}",
+    "autoApproved": "auto-approved by plan {{plan}}",
+    "plan": "Work plan",
+    "planScope": "Scope: {{scope}}",
+    "planApproved": "Plan approved",
+    "planBudget": "steps {{steps}}, up to {{runs}} runs without asking",
+    "planUntil": "valid until {{time}}",
+    "planRejected": "Plan rejected",
+    "planRun": "Run {{run}} of {{max}} let through by the plan",
+    "decision": "Decision",
+    "decisionApproved": "Approved",
+    "decisionRejected": "Sent back"
   }
 }

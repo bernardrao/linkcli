@@ -567,6 +567,17 @@
     "cancelled": "已撤回：{{reason}}",
     "waiting": "等待回复",
     "retried": "已让 AI 重新发起（服务曾重启）",
-    "retryFailed": "没能让 AI 重新发起：{{error}}"
+    "retryFailed": "没能让 AI 重新发起：{{error}}",
+    "autoApproved": "由计划 {{plan}} 自动批准",
+    "plan": "工作计划",
+    "planScope": "范围：{{scope}}",
+    "planApproved": "计划已批准",
+    "planBudget": "步骤 {{steps}}，最多 {{runs}} 次无需再问",
+    "planUntil": "有效期至 {{time}}",
+    "planRejected": "计划被拒绝",
+    "planRun": "计划放行第 {{run}} / {{max}} 次运行",
+    "decision": "决策",
+    "decisionApproved": "已批准",
+    "decisionRejected": "已打回"
   }
 }
