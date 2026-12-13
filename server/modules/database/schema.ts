@@ -292,6 +292,22 @@ CREATE TABLE IF NOT EXISTS project_file_tree_ignores (
 `;
 
 /**
+ * The context window the Claude SDK last reported per provider session, and
+ * the model it was for. The SDK states it only when a turn ends, so without
+ * this a restarted server measured every session against a guessed size
+ * until that session's next turn finished.
+ */
+export const CLAUDE_CONTEXT_WINDOWS_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS claude_context_windows (
+    provider_session_id TEXT PRIMARY KEY,
+    context_window INTEGER NOT NULL,
+    model TEXT,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_claude_context_windows_updated ON claude_context_windows(updated_at DESC);
+`;
+
+/**
  * Remote Run jobs: commands run on a runner machine over ssh. The output itself
  * lives in a log file under the app data dir; `log_bytes` is how much of the
  * runner's log has been copied there, so following resumes after a dropped
@@ -312,8 +328,13 @@ CREATE TABLE IF NOT EXISTS remote_run_jobs (
     cancel_requested INTEGER NOT NULL DEFAULT 0,
     session_id TEXT,
     created_at TEXT NOT NULL,
+    sync_started_at TEXT,
     started_at TEXT,
-    finished_at TEXT
+    finished_at TEXT,
+    commit_sha TEXT,
+    pipeline_id TEXT,
+    pipeline_step TEXT,
+    after_job_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_status ON remote_run_jobs(status);
 CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_created ON remote_run_jobs(created_at DESC);
@@ -321,7 +342,7 @@ CREATE INDEX IF NOT EXISTS idx_remote_run_jobs_created ON remote_run_jobs(create
 
 /**
  * Channel events: the append-only log of one channel (a chat session seen as
- * a meeting room). `seq` is per channel and assigned on insert, so readers
+ * a collaboration log). `seq` is per channel and assigned on insert, so readers
  * resume with "after seq N" and a restart never reuses a number.
  */
 export const CHANNEL_EVENTS_TABLE_SCHEMA_SQL = `

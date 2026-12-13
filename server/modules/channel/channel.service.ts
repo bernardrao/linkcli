@@ -106,6 +106,11 @@ export function createChannelService(dependencies: ChannelServiceDependencies) {
       return null;
     },
 
+    /** Requests (`openKind`) that never got one of `closingKinds`, across all channels. */
+    listUnclosed(openKind: string, closingKinds: readonly string[]): ChannelEvent[] {
+      return store.listUnclosed(openKind, closingKinds);
+    },
+
     /** Calls `listener` after every appended event (the live websocket push). */
     onEvent(listener: (event: ChannelEvent) => void): () => void {
       listeners.add(listener);

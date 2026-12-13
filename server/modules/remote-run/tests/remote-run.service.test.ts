@@ -88,6 +88,9 @@ test('a job syncs, starts, collects output across polls and finishes', async (t)
   const done = await service.waitForJob(job.jobId, 5000);
   assert.equal(done?.status, 'succeeded');
   assert.equal(done?.exitCode, 0);
+  // Queue wait, sync and run are told apart: created <= sync start <= run start <= end.
+  assert.ok(done?.syncStartedAt);
+  assert.ok(done.createdAt <= done.syncStartedAt! && done.syncStartedAt! <= done.startedAt! && done.startedAt! <= done.finishedAt!);
   const log = await service.readLog(job.jobId);
   // The runner's project path is shown as the local one.
   assert.equal(log?.text, 'hello world from /home/me/app/src\n');
@@ -117,6 +120,10 @@ test('jobs for the same project run one at a time, in order', async (t) => {
   assert.equal(fake.state.maxConcurrentSyncs, 1);
   const order = finished.map((job) => job!.startedAt!);
   assert.deepEqual([...order].sort(), order);
+  // A later job waits in the queue: its sync starts only after the one before it ended.
+  for (let index = 1; index < finished.length; index += 1) {
+    assert.ok(finished[index]!.syncStartedAt! >= finished[index - 1]!.finishedAt!);
+  }
 });
 
 test('an unreachable runner leaves the job waiting, then it runs', async (t) => {
@@ -216,4 +223,21 @@ test('submit refuses an unknown runner, an empty command and a non-absolute proj
   await assert.rejects(service.submit({ command: '   ', projectPath: '/p' }), /empty/);
   await assert.rejects(service.submit({ command: 'x', projectPath: 'rel' }), /absolute/);
   await assert.rejects(service.submit({ command: 'x', projectPath: '/' }), /absolute/);
+});
+
+test('a runner added from the settings page is usable at once, and a removed one is not', async (t) => {
+  const { service, fake, cleanup } = setup();
+  t.after(cleanup);
+  fake.state.polls.push('EXIT 0\n');
+  await service.start();
+  service.replaceRunners([
+    { name: 'r', role: null, destination: 'user@host', root: '/runner' },
+    { name: 'pc-builder', role: 'builder', destination: 'linkcli-builder@pc', root: '/runner' },
+  ], 'r');
+  const job = await service.submit({ command: 'make', projectPath: '/p', runnerName: 'pc-builder' });
+  assert.equal((await service.waitForJob(job.jobId, 5000))?.status, 'succeeded');
+
+  service.replaceRunners([{ name: 'r', role: null, destination: 'user@host', root: '/runner' }], 'r');
+  await assert.rejects(service.submit({ command: 'make', projectPath: '/p', runnerName: 'pc-builder' }), /Unknown runner "pc-builder"/);
+  assert.deepEqual(service.getRunners().runners.map((runner) => runner.name), ['r']);
 });

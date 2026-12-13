@@ -23,7 +23,7 @@
     "files": "文件",
     "git": "源代码管理",
     "runner": "执行机",
-    "channel": "会议记录",
+    "channel": "协作记录",
     "tasks": "任务",
     "browser": "浏览器",
     "computer": "计算机",
@@ -488,12 +488,17 @@
     "alwaysAllow": "始终允许",
     "deny": "拒绝",
     "denied": "用户拒绝了工具调用",
+    "denyWithReason": "附原因拒绝…",
+    "deniedWithReason": "用户拒绝了工具调用，原因：{{reason}}",
+    "reasonPlaceholder": "为什么拒绝？Claude 会看到（可不填）",
     "open": "打开会话",
     "alwaysCovers": "“始终允许”将记住：{{rule}}",
     "approvePlan": "按计划执行",
     "revisePlan": "修改计划",
     "revisePlanMessage": "用户要求修改计划",
-    "reason": "代理说明：{{reason}}"
+    "reason": "代理说明：{{reason}}",
+    "retry": "重新发起",
+    "staleNote": "服务在你答复前重启了，原请求已失效。点“重新发起”会让 AI 重做这一步（它会再请求一次审批）。"
   },
   "remoteRun": {
     "runner": "执行机",
@@ -514,10 +519,22 @@
       "failed": "失败",
       "cancelled": "已取消",
       "lost": "丢失"
+    },
+    "waitingInQueue": "等这个项目前面的任务跑完…",
+    "syncingProject": "正在把项目同步到执行机…",
+    "phase": {
+      "queued": "排队中 · {{time}}",
+      "ahead_other": "前面还有 {{count}} 个任务",
+      "syncing": "同步中 · {{time}}",
+      "running": "执行中 · {{time}}",
+      "total": "共 {{time}}",
+      "wait": "排队 {{time}}",
+      "sync": "同步 {{time}}",
+      "run": "执行 {{time}}"
     }
   },
   "channel": {
-    "noSession": "选择或新建一个会话后可查看它的会议记录。",
+    "noSession": "选择或新建一个会话后可查看它的协作记录。",
     "loading": "加载中…",
     "empty": "暂无记录。本会话的远程执行任务和权限请求会显示在这里。",
     "roles": {
@@ -545,8 +562,11 @@
     "inputRequested": "请求",
     "allowed": "已允许",
     "denied": "已拒绝",
+    "reasonLabel": "原因：{{reason}}",
     "answeredBy": "{{user}} 在 {{device}} 上",
     "cancelled": "已撤回：{{reason}}",
-    "waiting": "等待回复"
+    "waiting": "等待回复",
+    "retried": "已让 AI 重新发起（服务曾重启）",
+    "retryFailed": "没能让 AI 重新发起：{{error}}"
   }
 }

@@ -15,7 +15,15 @@ import {
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
 } from '@/modules/providers/index.js';
-import { broadcastToConnectedClients, chatRunRegistry, createWebSocketServer, setPendingInputChannelWriter } from '@/modules/websocket/index.js';
+import {
+    broadcastToConnectedClients,
+    chatRunRegistry,
+    createWebSocketServer,
+    INPUT_CLOSING_KINDS,
+    INPUT_REQUESTED_KIND,
+    restoreInputsLeftOpen,
+    setPendingInputChannelWriter,
+} from '@/modules/websocket/index.js';
 
 import { getConnectableHost } from '../shared/networkHosts.js';
 
@@ -52,7 +60,7 @@ import browserUseRoutes from './modules/browser-use/browser-use.routes.js';
 import { assetsRoutes } from './modules/assets/index.js';
 import { fileTreeRoutes } from './modules/file-tree/index.js';
 import { createRemoteRunRoutes, startRemoteRun } from './modules/remote-run/index.js';
-import { appendChannelEvent, createChannelRoutes, onChannelEvent, startChannel } from './modules/channel/index.js';
+import { appendChannelEvent, createChannelRoutes, listUnclosedChannelEvents, onChannelEvent, startChannel } from './modules/channel/index.js';
 import { worktreesRoutes } from './modules/worktrees/index.js';
 import browserUseMcpRoutes from './modules/browser-use/browser-use-mcp.routes.js';
 import { browserUseService } from './modules/browser-use/browser-use.service.js';
@@ -408,6 +416,9 @@ async function startServer() {
         // Channel event logs: drop expired events, and push each new one to every open page.
         startChannel();
         setPendingInputChannelWriter(appendChannelEvent);
+        // Waiting requests were held only by the previous process; ask the user about them again.
+        const restoredInputs = restoreInputsLeftOpen(listUnclosedChannelEvents(INPUT_REQUESTED_KIND, INPUT_CLOSING_KINDS));
+        if (restoredInputs > 0) console.log(`[channel] ${restoredInputs} unanswered request(s) from before the restart are waiting again`);
         onChannelEvent((event) => {
             broadcastToConnectedClients(JSON.stringify({ kind: 'channel_event', event, timestamp: new Date().toISOString() }));
         });

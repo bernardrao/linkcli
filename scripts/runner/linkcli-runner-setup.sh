@@ -9,10 +9,22 @@
 #
 #   sudo sh linkcli-runner-setup.sh install --root /projects \
 #        --key-file linkcli-server.pub --from 100.64.0.5
-#   sudo sh linkcli-runner-setup.sh audit
-#   sudo sh linkcli-runner-setup.sh uninstall
+#   sudo sh linkcli-runner-setup.sh list
+#   sudo sh linkcli-runner-setup.sh audit [--user USER]
+#   sudo sh linkcli-runner-setup.sh uninstall [--user USER]
 #
-# install / audit / uninstall remember --user and --root from the last install.
+# One machine can hold several runner users, one per role (e.g. a builder and
+# a tester), each with its own work root, sandbox, sshd rules and firewall:
+#
+#   sudo sh linkcli-runner-setup.sh install --user linkcli-builder --role builder \
+#        --root /srv/linkcli/builder --key-file linkcli-server.pub
+#   sudo sh linkcli-runner-setup.sh install --user linkcli-tester --role tester \
+#        --root /srv/linkcli/tester --key-file linkcli-server.pub
+#
+# Each user's settings are remembered (/etc/linkcli-runner/users/USER.conf), so
+# re-running a command for a user needs only --user; with a single runner user
+# installed, not even that. Work roots of different users may not overlap, so
+# one role cannot write another's files.
 #
 # What `install` sets up (it is safe to run again, e.g. to change options):
 #   - The work root (--root, default /projects) is the one directory the
@@ -20,7 +32,7 @@
 #     A directory that already exists (with your files in it) keeps its
 #     owners; the runner user is granted rwX on it with ACLs (default ACLs too,
 #     so new files stay shared). A new one is created for the runner user.
-#   - A dedicated user (default `linkcli`) whose home is the work root. No
+#   - A dedicated user (--user, default `linkcli`) whose home is the work root. No
 #     password, no sudo, no groups. Inside the sandbox HOME is
 #     <root>/.linkcli-home, so caches (npm, pip...) do not litter the root.
 #   - Its login shell is a wrapper that runs every command LinkCli sends (the
@@ -33,6 +45,8 @@
 #   - On Ubuntu 23.10+ (which restricts user namespaces), a private copy of
 #     bwrap that only this user can run, with an AppArmor profile allowing it.
 # Optional:
+#   --role ROLE         what LinkCli uses this user for (builder, tester...);
+#                       recorded and shown by list/audit.
 #   --no-network        jobs get no network at all (breaks npm install etc.)
 #   --block-lan CIDR    jobs cannot reach these networks (e.g. 192.168.0.0/16);
 #                       the internet stays reachable. Repeatable.
@@ -53,21 +67,26 @@ set -eu
 PROG=linkcli-runner-setup
 LIB_DIR=/usr/local/lib/linkcli-runner
 CONF_DIR=/etc/linkcli-runner
-WRAPPER=$LIB_DIR/runner-shell
-BWRAP_COPY=$LIB_DIR/bwrap
+USERS_DIR=$CONF_DIR/users
 APPARMOR_PROFILE=/etc/apparmor.d/linkcli-runner-bwrap
-SSHD_DROPIN=/etc/ssh/sshd_config.d/50-linkcli-runner.conf
-FIREWALL_UNIT=/etc/systemd/system/linkcli-runner-firewall.service
-FIREWALL_RULES=$CONF_DIR/firewall.nft
 FSTAB_MARK='# linkcli-runner: hide processes'
 PROCVIEW_GROUP=linkcli-procview
 CANARY_DIR=/var/lib/linkcli-runner-canary
-STATE_FILE=$CONF_DIR/runner.conf
+# The single-user layout of earlier versions; install moves a user off it.
+LEGACY_STATE=$CONF_DIR/runner.conf
+LEGACY_WRAPPER=$LIB_DIR/runner-shell
+LEGACY_BWRAP=$LIB_DIR/bwrap
+LEGACY_SSHD_DROPIN=/etc/ssh/sshd_config.d/50-linkcli-runner.conf
+LEGACY_FIREWALL_UNIT=/etc/systemd/system/linkcli-runner-firewall.service
+LEGACY_FIREWALL_RULES=$CONF_DIR/firewall.nft
+LEGACY_NFT_TABLE=linkcli_runner
 NL='
 '
 
 RUNNER_USER=linkcli
 RUNNER_ROOT=/projects
+ROLE=""
+LEGACY_LAYOUT=0
 KEY_LINES=""
 KEY_FROM=""
 NO_NETWORK=0
@@ -106,22 +125,109 @@ append() {
   eval "$1=\$_cur"
 }
 
-# User and root of the last install, so later commands need no options.
+check_user_name() {
+  case "$1" in ''|*[!a-z0-9_-]*|-*) die "bad user name: $1" ;; esac
+}
+
+# Where each piece of a runner user lives; every user has its own.
+set_paths() {
+  WRAPPER=$LIB_DIR/runner-shell-$RUNNER_USER
+  BWRAP_COPY=$LIB_DIR/bwrap-$RUNNER_USER
+  SSHD_DROPIN=/etc/ssh/sshd_config.d/50-linkcli-runner-$RUNNER_USER.conf
+  FIREWALL_UNIT_NAME=linkcli-runner-firewall-$RUNNER_USER.service
+  FIREWALL_UNIT=/etc/systemd/system/$FIREWALL_UNIT_NAME
+  FIREWALL_RULES=$CONF_DIR/firewall-$RUNNER_USER.nft
+  NFT_TABLE=linkcli_runner_$(printf '%s' "$RUNNER_USER" | tr '-' '_')
+  STATE_FILE=$USERS_DIR/$RUNNER_USER.conf
+}
+
+# A state file left by the single-user version becomes that user's state file;
+# its sandbox, sshd and firewall pieces keep working until install (or
+# uninstall) for that user replaces them.
+migrate_legacy_state() {
+  [ -f "$LEGACY_STATE" ] || return 0
+  _user=$(sed -n 's/^RUNNER_USER=//p' "$LEGACY_STATE")
+  [ -n "$_user" ] || _user=linkcli
+  check_user_name "$_user"
+  install -d -m 0755 "$USERS_DIR"
+  { cat "$LEGACY_STATE"; echo "LEGACY_LAYOUT=1"; } > "$USERS_DIR/$_user.conf"
+  rm -f "$LEGACY_STATE"
+}
+
+# The installed runner users, one per line.
+installed_users() {
+  for _file in "$USERS_DIR"/*.conf; do
+    [ -f "$_file" ] && basename "$_file" .conf
+  done
+  return 0
+}
+
+state_value() { sed -n "s/^$2=//p" "$USERS_DIR/$1.conf" 2>/dev/null; }
+
+# Which runner user a command is about: --user if given, else the only one
+# installed, else (for install only) the default.
+select_user() {
+  _want=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --user) _want=${2:-}; break ;;
+    esac
+    shift
+  done
+  users=$(installed_users)
+  if [ -n "$_want" ]; then
+    RUNNER_USER=$_want
+  elif [ "$(printf '%s' "$users" | grep -c .)" = 1 ]; then
+    RUNNER_USER=$users
+  elif [ -n "$users" ] && [ "$COMMAND" != install ]; then
+    die "several runner users are installed ($(printf '%s' "$users" | tr '\n' ' ' | sed 's/ $//')); pick one with --user"
+  elif [ -n "$users" ]; then
+    die "several runner users are installed; say which one to (re)install with --user"
+  fi
+  check_user_name "$RUNNER_USER"
+  set_paths
+}
+
+# The remembered settings of this user, so later commands need no options.
 load_state() {
   [ -f "$STATE_FILE" ] || return 0
-  _user=$(sed -n 's/^RUNNER_USER=//p' "$STATE_FILE")
-  _root=$(sed -n 's/^RUNNER_ROOT=//p' "$STATE_FILE")
-  [ -n "$_user" ] && RUNNER_USER=$_user
+  _root=$(state_value "$RUNNER_USER" RUNNER_ROOT)
   [ -n "$_root" ] && RUNNER_ROOT=$_root
-  PREV_SHARE=$(sed -n 's/^SHARED=//p' "$STATE_FILE")
-  PREV_TRAVERSE=$(sed -n 's/^TRAVERSED=//p' "$STATE_FILE")
+  ROLE=$(state_value "$RUNNER_USER" ROLE)
+  PREV_SHARE=$(state_value "$RUNNER_USER" SHARED)
+  PREV_TRAVERSE=$(state_value "$RUNNER_USER" TRAVERSED)
+  [ "$(state_value "$RUNNER_USER" LEGACY_LAYOUT)" = 1 ] && LEGACY_LAYOUT=1
   return 0
+}
+
+# True when one of two directories is the other or lies inside it.
+paths_overlap() {
+  case "$1/" in "$2/"*) return 0 ;; esac
+  case "$2/" in "$1/"*) return 0 ;; esac
+  return 1
+}
+
+# Runner users are kept apart: no user's work root or shares may overlap
+# another user's work root or shares.
+check_isolation() {
+  for other in $(installed_users); do
+    [ "$other" = "$RUNNER_USER" ] && continue
+    other_paths="$(state_value "$other" RUNNER_ROOT) $(state_value "$other" SHARED)"
+    for mine in "$RUNNER_ROOT" $SHARE; do
+      for theirs in $other_paths; do
+        if paths_overlap "$mine" "$theirs"; then
+          die "$mine overlaps $theirs, which runner user $other uses; give each user its own directory (or uninstall $other first)"
+        fi
+      done
+    done
+  done
 }
 
 parse_options() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --user) RUNNER_USER=${2:?--user needs a name}; shift 2 ;;
+      --user) [ "${2:?--user needs a name}" = "$RUNNER_USER" ] || die "--user given twice"; shift 2 ;;
+      --role) ROLE=${2:?--role needs a name}; shift 2 ;;
       --root) RUNNER_ROOT=${2:?--root needs a directory}; shift 2 ;;
       --key) append KEY_LINES "${2:?--key needs a public key line}"; shift 2 ;;
       --key-file)
@@ -140,7 +246,7 @@ parse_options() {
       *) die "unknown option: $1 (see --help)" ;;
     esac
   done
-  case "$RUNNER_USER" in ''|*[!a-z0-9_-]*|-*) die "bad user name: $RUNNER_USER" ;; esac
+  case "$ROLE" in *[!a-z0-9_-]*|-*) die "bad role: $ROLE (lower-case letters, digits, _ -)" ;; esac
   case "$RUNNER_ROOT" in /*) ;; *) die "--root must be an absolute path" ;; esac
   case "$RUNNER_ROOT" in *[!A-Za-z0-9_./-]*) die "--root may only use letters, digits and _ . / -" ;; esac
   RUNNER_ROOT=$(printf '%s' "$RUNNER_ROOT" | sed 's:/*$::')
@@ -270,17 +376,20 @@ userns_restricted() {
 
 setup_bwrap() {
   install -d -m 0755 "$LIB_DIR" "$CONF_DIR"
-  # Re-copied on every install: a bubblewrap upgrade leaves an old copy behind.
+  # One copy per runner user, runnable only by that user's group (runner users
+  # have no supplementary groups to share one through). Re-copied on every
+  # install: a bubblewrap upgrade leaves an old copy behind.
   install -m 0750 -o root -g "$(id -gn "$RUNNER_USER")" "$(command -v bwrap)" "$BWRAP_COPY"
   if userns_restricted; then
     command -v apparmor_parser >/dev/null 2>&1 || die "AppArmor restricts user namespaces but apparmor_parser is missing"
     cat > "$APPARMOR_PROFILE" <<EOF
-# Installed by $PROG: lets the LinkCli runner's private bwrap copy create user
-# namespaces, which Ubuntu otherwise restricts. No other program is affected.
+# Installed by $PROG: lets the LinkCli runner users' private bwrap copies
+# create user namespaces, which Ubuntu otherwise restricts. No other program
+# is affected. ($LIB_DIR is root's; bwrap is the single-user version's copy.)
 abi <abi/4.0>,
 include <tunables/global>
 
-profile linkcli-runner-bwrap $BWRAP_COPY flags=(unconfined) {
+profile linkcli-runner-bwrap $LIB_DIR/bwrap{,-*} flags=(unconfined) {
   userns,
   include if exists <local/linkcli-runner-bwrap>
 }
@@ -394,6 +503,9 @@ Match User $RUNNER_USER
     PermitTunnel no
     PermitTTY no
     PermitUserRC no
+# Back to the global settings: files included after this one must not end
+# up inside the Match block above.
+Match all
 EOF
   chmod 0644 "$SSHD_DROPIN"
   sshd_bin=$(command -v sshd || echo /usr/sbin/sshd)
@@ -410,9 +522,9 @@ EOF
 setup_firewall() {
   if [ -z "$BLOCK_LAN" ]; then
     if [ -f "$FIREWALL_UNIT" ]; then
-      systemctl disable --now linkcli-runner-firewall.service >/dev/null 2>&1 || true
+      systemctl disable --now "$FIREWALL_UNIT_NAME" >/dev/null 2>&1 || true
       rm -f "$FIREWALL_UNIT" "$FIREWALL_RULES"; systemctl daemon-reload
-      nft delete table inet linkcli_runner 2>/dev/null || true
+      nft delete table inet "$NFT_TABLE" 2>/dev/null || true
     fi
     return 0
   fi
@@ -422,9 +534,11 @@ setup_firewall() {
     case "$cidr" in *:*) v6="${v6:+$v6, }$cidr" ;; *) v4="${v4:+$v4, }$cidr" ;; esac
   done
   {
-    echo "table inet linkcli_runner"
-    echo "delete table inet linkcli_runner"
-    echo "table inet linkcli_runner {"
+    # One table per runner user; a reject in any table holds, whatever the
+    # other tables accept.
+    echo "table inet $NFT_TABLE"
+    echo "delete table inet $NFT_TABLE"
+    echo "table inet $NFT_TABLE {"
     echo "  chain output {"
     echo "    type filter hook output priority 0; policy accept;"
     echo "    meta skuid != $uid accept"
@@ -439,7 +553,7 @@ setup_firewall() {
   nft -f "$FIREWALL_RULES"
   cat > "$FIREWALL_UNIT" <<EOF
 [Unit]
-Description=LinkCli runner: keep runner jobs off the local network
+Description=LinkCli runner: keep $RUNNER_USER's jobs off the local network
 After=network-pre.target
 Wants=network-pre.target
 
@@ -447,13 +561,13 @@ Wants=network-pre.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=$(command -v nft) -f $FIREWALL_RULES
-ExecStop=$(command -v nft) delete table inet linkcli_runner
+ExecStop=$(command -v nft) delete table inet $NFT_TABLE
 
 [Install]
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable linkcli-runner-firewall.service >/dev/null 2>&1
+  systemctl enable "$FIREWALL_UNIT_NAME" >/dev/null 2>&1
 }
 
 setup_hide_processes() {
@@ -474,6 +588,22 @@ setup_hide_processes() {
   mount -o remount,nosuid,nodev,noexec,hidepid=invisible,gid="$gid" /proc 2>/dev/null \
     || mount -o remount,nosuid,nodev,noexec,hidepid=2,gid="$gid" /proc
   warn "processes of other users are now hidden; add admins who need to see them to the $PROCVIEW_GROUP group"
+}
+
+# Takes down what the single-user version installed for this user, once the
+# per-user pieces have replaced it (install) or are going away (uninstall).
+cleanup_legacy() {
+  [ "$LEGACY_LAYOUT" = 1 ] || return 0
+  if [ -f "$LEGACY_FIREWALL_UNIT" ]; then
+    systemctl disable --now linkcli-runner-firewall.service >/dev/null 2>&1 || true
+    rm -f "$LEGACY_FIREWALL_UNIT"; systemctl daemon-reload
+  fi
+  rm -f "$LEGACY_FIREWALL_RULES"
+  if command -v nft >/dev/null 2>&1; then nft delete table inet "$LEGACY_NFT_TABLE" 2>/dev/null || true; fi
+  rm -f "$LEGACY_SSHD_DROPIN" "$LEGACY_WRAPPER" "$LEGACY_BWRAP"
+  sed -i "\#^$LEGACY_WRAPPER\$#d" /etc/shells
+  LEGACY_LAYOUT=0
+  say "Moved $RUNNER_USER off the single-user layout of earlier versions."
 }
 
 # --------------------------------------------------------------- self-test
@@ -510,43 +640,79 @@ self_test() {
 
 cmd_install() {
   need_root
+  migrate_legacy_state
+  select_user "$@"
   load_state
   parse_options "$@"
   prepare_root
+  check_isolation
   install_packages
   setup_user
   setup_bwrap
   write_wrapper
   setup_sshd
   setup_firewall
+  # Only now that the new sshd rules and firewall are in place.
+  cleanup_legacy
   setup_hide_processes
   setup_shares
-  printf 'RUNNER_USER=%s\nRUNNER_ROOT=%s\nSHARED=%s\nTRAVERSED=%s\n' "$RUNNER_USER" "$RUNNER_ROOT" \
+  install -d -m 0755 "$USERS_DIR"
+  printf 'RUNNER_USER=%s\nRUNNER_ROOT=%s\nROLE=%s\nSHARED=%s\nTRAVERSED=%s\n' "$RUNNER_USER" "$RUNNER_ROOT" "$ROLE" \
     "$(printf '%s' "$SHARE" | tr '\n' ' ')" "$TRAVERSE" > "$STATE_FILE"
   self_test
   host=$(hostname)
   keycount=$(grep -c . "$CONF_DIR/authorized_keys/$RUNNER_USER" 2>/dev/null) || keycount=0
   cat <<EOF
 
-Runner ready: user $RUNNER_USER, work root $RUNNER_ROOT (the server reads and writes only here$(
+Runner ready: user $RUNNER_USER${ROLE:+ (role $ROLE)}, work root $RUNNER_ROOT (the server reads and writes only here$(
   [ -n "$(printf '%s' "$SHARE" | grep -vxF "$RUNNER_ROOT")" ] && printf ' and in %s' "$(printf '%s' "$SHARE" | grep -vxF "$RUNNER_ROOT" | tr '\n' ' ' | sed 's/ $//')"
 )).
   Keys allowed: $keycount (in $CONF_DIR/authorized_keys/$RUNNER_USER; add more with --key / --key-file).
 
 Next, on the LinkCli server: sudo systemctl restart linkcli-server
 (a kit made by linkcli-runner-kit already added this runner to /etc/default/linkcli).
-Review what else this machine exposes: sudo sh $0 audit
+Review what else this machine exposes: sudo sh $0 audit --user $RUNNER_USER
 EOF
+}
+
+cmd_list() {
+  need_root
+  migrate_legacy_state
+  users=$(installed_users)
+  [ -n "$users" ] || { say "No runner users installed."; return 0; }
+  for user in $users; do
+    shell=$(getent passwd "$user" | cut -d: -f7)
+    state=ok
+    [ "$shell" = "$LIB_DIR/runner-shell-$user" ] || [ "$shell" = "$LEGACY_WRAPPER" ] || state="NOT SANDBOXED (shell $shell)"
+    printf '%-20s role %-10s root %s  %s\n' "$user" "$(state_value "$user" ROLE | sed 's/^$/-/')" \
+      "$(state_value "$user" RUNNER_ROOT)" "$state"
+  done
 }
 
 cmd_audit() {
   need_root
+  migrate_legacy_state
+  # Without --user, every runner user is audited in turn.
+  case " $* " in
+    *" --user "*) ;;
+    *)
+      users=$(installed_users)
+      if [ "$(printf '%s' "$users" | grep -c .)" -gt 1 ]; then
+        for user in $users; do sh "$0" audit --user "$user" "$@"; say ""; done
+        return 0
+      fi ;;
+  esac
+  select_user "$@"
   load_state
   parse_options "$@"
   id "$RUNNER_USER" >/dev/null 2>&1 || die "no user $RUNNER_USER; run install first"
   shell=$(getent passwd "$RUNNER_USER" | cut -d: -f7)
   root=$(getent passwd "$RUNNER_USER" | cut -d: -f6)
-  say "Runner user: $RUNNER_USER  home/work root: $root  shell: $shell"
+  say "Runner user: $RUNNER_USER${ROLE:+  role: $ROLE}  home/work root: $root  shell: $shell"
+  if [ "$LEGACY_LAYOUT" = 1 ]; then
+    WRAPPER=$LEGACY_WRAPPER; SSHD_DROPIN=$LEGACY_SSHD_DROPIN
+    say "  info  installed by an earlier version; re-run install for this user to update it"
+  fi
   [ "$shell" = "$WRAPPER" ] && say "  ok    login shell is the sandbox wrapper" || say "  FAIL  login shell is not the sandbox wrapper: commands run unsandboxed"
   [ -f "$SSHD_DROPIN" ] && say "  ok    sshd rules in $SSHD_DROPIN" || say "  WARN  no sshd rules for the runner user"
   if command -v tailscale >/dev/null 2>&1 && tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": true'; then
@@ -593,24 +759,36 @@ cmd_audit() {
 
 cmd_uninstall() {
   need_root
+  migrate_legacy_state
+  select_user "$@"
   load_state
   parse_options "$@"
+  [ -f "$STATE_FILE" ] || warn "$RUNNER_USER is not a recorded runner user; removing what there is anyway"
   if id "$RUNNER_USER" >/dev/null 2>&1; then
     usermod -s /usr/sbin/nologin "$RUNNER_USER" 2>/dev/null || usermod -s /sbin/nologin "$RUNNER_USER"
     say "Login for $RUNNER_USER disabled (shell set to nologin). Its files in $(getent passwd "$RUNNER_USER" | cut -d: -f6) are kept;"
     say "remove them with: sudo userdel -r $RUNNER_USER"
   fi
-  if [ -f "$SSHD_DROPIN" ]; then
-    rm -f "$SSHD_DROPIN"
-    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  BLOCK_LAN=""; setup_firewall
+  cleanup_legacy
+  rm -f "$SSHD_DROPIN"
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  if [ -n "$PREV_SHARE$PREV_TRAVERSE" ] && command -v setfacl >/dev/null 2>&1; then
+    SHARE=""; setup_shares
+  fi
+  sed -i "\#^$WRAPPER\$#d" /etc/shells
+  rm -f "$WRAPPER" "$BWRAP_COPY" "$FIREWALL_RULES" "$STATE_FILE" "$CONF_DIR/authorized_keys/$RUNNER_USER"
+  say "Removed $RUNNER_USER's sandbox, sshd rules and firewall."
+
+  # What all runner users share goes with the last of them.
+  remaining=$(installed_users)
+  if [ -n "$remaining" ]; then
+    say "Other runner users stay installed: $(printf '%s' "$remaining" | tr '\n' ' ')"
+    return 0
   fi
   if [ -f "$APPARMOR_PROFILE" ]; then
     apparmor_parser -R "$APPARMOR_PROFILE" 2>/dev/null || true
     rm -f "$APPARMOR_PROFILE"
-  fi
-  BLOCK_LAN=""; setup_firewall
-  if [ -n "$PREV_SHARE$PREV_TRAVERSE" ] && command -v setfacl >/dev/null 2>&1; then
-    SHARE=""; setup_shares
   fi
   if grep -qF "$FSTAB_MARK" /etc/fstab; then
     sed -i "/$FSTAB_MARK/{N;d;}" /etc/fstab
@@ -620,15 +798,16 @@ cmd_uninstall() {
   if getent group "$PROCVIEW_GROUP" >/dev/null; then
     groupdel "$PROCVIEW_GROUP" 2>/dev/null || true
   fi
-  sed -i "\#^$WRAPPER\$#d" /etc/shells
   rm -rf "$LIB_DIR" "$CONF_DIR"
-  say "Removed the sandbox, sshd rules and firewall/AppArmor pieces."
+  say "That was the last runner user: removed the shared AppArmor and hidden-process pieces too."
 }
 
-case "${1:-}" in
+COMMAND=${1:-}
+case "$COMMAND" in
   install) shift; cmd_install "$@" ;;
+  list) shift; cmd_list "$@" ;;
   audit) shift; cmd_audit "$@" ;;
   uninstall) shift; cmd_uninstall "$@" ;;
   -h|--help|help|'') usage 0 ;;
-  *) die "unknown command: $1 (install, audit, uninstall)" ;;
+  *) die "unknown command: $1 (install, list, audit, uninstall)" ;;
 esac

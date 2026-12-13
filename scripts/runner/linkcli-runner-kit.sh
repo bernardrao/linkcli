@@ -5,12 +5,22 @@
 #   2. adds the runner to /etc/default/linkcli (LINKCLI_RUNNERS, and
 #      LINKCLI_RUNNER_SSH_KEY pointing at that key), and
 #   3. writes a folder to copy to the runner. There, `sudo sh install.sh` sets
-#      up a locked-down runner user that accepts only this server's key.
+#      up a locked-down runner user (or one per role) that accepts only this
+#      server's key.
 #
 #   sudo linkcli-runner-kit --name homepc --host 100.64.0.156
 #   scp -r linkcli-runner-homepc  you@100.64.0.156:
 #   (on the runner)  sudo sh linkcli-runner-homepc/install.sh
 #   (back here)      sudo systemctl restart linkcli-server
+#
+# One machine, several roles: each role gets its own runner user, work root
+# and runner entry (named NAME-ROLE), so a builder cannot touch the tester's
+# files. For example
+#
+#   sudo linkcli-runner-kit --name homepc --host 100.64.0.156 --role builder --role tester
+#
+# adds runners homepc-builder (user linkcli-builder, root /srv/linkcli/builder)
+# and homepc-tester (user linkcli-tester, root /srv/linkcli/tester).
 #
 # Options:
 #   --name NAME        runner name shown in LinkCli (letters, digits, _ -)
@@ -20,6 +30,10 @@
 #                      write, where projects are synced and run (default
 #                      /projects; an existing one keeps its owners, see the
 #                      setup script)
+#   --role ROLE[:USER[:ROOT]]
+#                      add a runner user for this role (builder, tester);
+#                      repeatable. USER defaults to linkcli-ROLE and ROOT to
+#                      /srv/linkcli/ROLE. Replaces --user and --root.
 #   --from ADDR|any    only accept the key from this address (default: this
 #                      server's Tailscale IPv4 when --host is a Tailscale
 #                      address, otherwise any)
@@ -39,8 +53,9 @@ USER_DROPIN=/etc/systemd/system/linkcli-server.service.d/user.conf
 
 NAME=""
 HOST=""
-RUNNER_USER=linkcli
-RUNNER_ROOT=/projects
+RUNNER_USER=""
+RUNNER_ROOT=""
+ROLES=""
 FROM=""
 OUT=""
 SERVICE_USER=""
@@ -60,6 +75,7 @@ while [ "$#" -gt 0 ]; do
     --host) HOST=${2:?}; shift 2 ;;
     --user) RUNNER_USER=${2:?}; shift 2 ;;
     --root) RUNNER_ROOT=${2:?}; shift 2 ;;
+    --role) ROLES="$ROLES ${2:?}"; shift 2 ;;
     --from) FROM=${2:?}; shift 2 ;;
     --out) OUT=${2:?}; shift 2 ;;
     --service-user) SERVICE_USER=${2:?}; shift 2 ;;
@@ -74,9 +90,31 @@ done
 [ -n "$NAME" ] && [ -n "$HOST" ] || usage 1
 case "$NAME" in *[!A-Za-z0-9_-]*) die "--name may only use letters, digits, _ and -" ;; esac
 case "$HOST" in *[!A-Za-z0-9.:_-]*|-*) die "bad --host: $HOST" ;; esac
-case "$RUNNER_USER" in ''|*[!a-z0-9_-]*|-*) die "bad --user: $RUNNER_USER" ;; esac
-case "$RUNNER_ROOT" in /*) ;; *) die "--root must be an absolute path" ;; esac
-case "$RUNNER_ROOT" in *[!A-Za-z0-9_./-]*) die "--root may only use letters, digits and _ . / -" ;; esac
+
+# The identities to set up, one "runner-name role user root" line each.
+IDENTITIES=""
+add_identity() {
+  case "$3" in ''|*[!a-z0-9_-]*|-*) die "bad user: $3" ;; esac
+  case "$4" in /*) ;; *) die "the root must be an absolute path: $4" ;; esac
+  case "$4" in *[!A-Za-z0-9_./-]*) die "the root may only use letters, digits and _ . / -: $4" ;; esac
+  IDENTITIES="$IDENTITIES$1 ${2:--} $3 $4
+"
+}
+if [ -n "$ROLES" ]; then
+  [ -z "$RUNNER_USER$RUNNER_ROOT" ] || die "with --role, give the user and root as --role ROLE:USER:ROOT"
+  seen=""
+  for spec in $ROLES; do
+    role=${spec%%:*}
+    rest=${spec#"$role"}; rest=${rest#:}
+    user=${rest%%:*}; root=${rest#"$user"}; root=${root#:}
+    case "$role" in ''|*[!a-z0-9_-]*|-*) die "bad role: $role (lower-case letters, digits, _ -)" ;; esac
+    case " $seen " in *" $role "*) die "role $role given twice" ;; esac
+    seen="$seen $role"
+    add_identity "$NAME-$role" "$role" "${user:-linkcli-$role}" "${root:-/srv/linkcli/$role}"
+  done
+else
+  add_identity "$NAME" "" "${RUNNER_USER:-linkcli}" "${RUNNER_ROOT:-/projects}"
+fi
 [ -r "$SETUP_SCRIPT" ] || die "missing $SETUP_SCRIPT"
 command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is missing (install openssh-client)"
 
@@ -125,31 +163,46 @@ install -m 0644 "$SETUP_SCRIPT" "$OUT/linkcli-runner-setup.sh"
 install -m 0644 "$KEY.pub" "$OUT/linkcli-server.pub"
 from_option=""
 [ -n "$FROM" ] && from_option=" --from $(shell_quote "$FROM")"
-cat > "$OUT/install.sh" <<EOF
+{
+  cat <<EOF
 #!/bin/sh
 # Made by $PROG on $(hostname) for runner "$NAME". Run as root on the runner:
-#   sudo sh install.sh            (extra options are passed on, see --help)
+#   sudo sh install.sh            (extra options are passed on to every
+#                                  runner user's install, see --help)
 set -eu
 here=\$(cd "\$(dirname "\$0")" && pwd)
-exec sh "\$here/linkcli-runner-setup.sh" install \\
-  --user $(shell_quote "$RUNNER_USER") --root $(shell_quote "$RUNNER_ROOT") \\
+EOF
+  printf '%s' "$IDENTITIES" | while read -r runner role user root; do
+    role_option=""
+    [ "$role" = - ] || role_option=" --role $(shell_quote "$role")"
+    cat <<EOF
+echo "== runner $runner: user $user, work root $root"
+sh "\$here/linkcli-runner-setup.sh" install \\
+  --user $(shell_quote "$user") --root $(shell_quote "$root")$role_option \\
   --key-file "\$here/linkcli-server.pub"$from_option$EXTRA "\$@"
 EOF
+  done
+} > "$OUT/install.sh"
 chmod 0755 "$OUT/install.sh"
-cat > "$OUT/README.txt" <<EOF
-LinkCli runner kit for "$NAME" (from LinkCli server $(hostname)).
-
-On the runner, as root:   sudo sh install.sh
-  - creates user $RUNNER_USER; the server may read and write $RUNNER_ROOT
-    (created if it does not exist yet; if it does, its files keep their
-    owners and $RUNNER_USER gets read-write on them through ACLs)
-  - every command from LinkCli runs in a sandbox that sees only that folder
-  - another folder: sudo sh install.sh --root /some/dir (then fix the
-    entry in /etc/default/linkcli on the server to match)
+{
+  say "LinkCli runner kit for \"$NAME\" (from LinkCli server $(hostname))."
+  say ""
+  say "On the runner, as root:   sudo sh install.sh"
+  printf '%s' "$IDENTITIES" | while read -r runner role user root; do
+    if [ "$role" = - ]; then label="runner $runner"; else label="runner $runner (role $role)"; fi
+    say "  - $label: creates user $user; the server may read and write $root"
+  done
+  cat <<EOF
+    (a folder is created if it does not exist yet; if it does, its files
+    keep their owners and the user gets read-write on them through ACLs)
+  - every command from LinkCli runs in a sandbox that sees only its user's
+    folder; folders of different users may not overlap
   - ssh login only with the key in linkcli-server.pub${FROM:+, only from $FROM}
-Check it later:           sudo sh linkcli-runner-setup.sh audit
-Remove it:                sudo sh linkcli-runner-setup.sh uninstall
+List runner users:        sudo sh linkcli-runner-setup.sh list
+Check them later:         sudo sh linkcli-runner-setup.sh audit [--user USER]
+Remove one:               sudo sh linkcli-runner-setup.sh uninstall --user USER
 EOF
+} > "$OUT/README.txt"
 
 # 3. Register the runner with this server.
 set_setting() {
@@ -167,10 +220,17 @@ if [ "$EDIT_CONFIG" = 1 ]; then
   cp -p "$SETTINGS" "$SETTINGS.bak-runner-kit"
   current=$(sed -n 's/^[[:space:]]*LINKCLI_RUNNERS=//p' "$SETTINGS" | tail -n 1 | sed -e 's/^["'\'']//' -e 's/["'\'']$//')
   entries=""
+  # Entries look like name=... or name:role=...; ours replace any of the same name.
+  ours=$(printf '%s' "$IDENTITIES" | while read -r runner role user root; do printf ' %s ' "$runner"; done)
   for entry in $(printf '%s' "$current" | tr ',' ' '); do
-    case "$entry" in "$NAME="*) ;; *) entries="${entries:+$entries,}$entry" ;; esac
+    entry_name=${entry%%=*}; entry_name=${entry_name%%:*}
+    case "$ours" in *" $entry_name "*) ;; *) entries="${entries:+$entries,}$entry" ;; esac
   done
-  entries="${entries:+$entries,}$NAME=$RUNNER_USER@$HOST:$RUNNER_ROOT"
+  added=$(printf '%s' "$IDENTITIES" | while read -r runner role user root; do
+    label=$runner; [ "$role" = - ] || label="$runner:$role"
+    printf '%s,' "$label=$user@$HOST:$root"
+  done)
+  entries="${entries:+$entries,}${added%,}"
   set_setting LINKCLI_RUNNERS "$entries"
   set_setting LINKCLI_RUNNER_SSH_KEY "$KEY"
   say "Updated $SETTINGS (backup: $SETTINGS.bak-runner-kit):"

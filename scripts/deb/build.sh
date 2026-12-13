@@ -9,7 +9,9 @@
 #   /lib/systemd/system/linkcli-server.service
 #   /etc/default/linkcli                  settings (port, HTTPS, ...)
 #   /usr/share/linkcli/runner/            runner kit: linkcli-runner-kit (run here) makes
-#                                         a folder with linkcli-runner-setup.sh for a runner
+#                                         a folder with linkcli-runner-setup.sh for a runner;
+#                                         install-builder.sh / install-tester.sh (with
+#                                         linkcli-runner-role.sh) are copied to a runner as is
 #   /usr/bin/linkcli-runner-kit           -> /usr/share/linkcli/runner/linkcli-runner-kit.sh
 #   /usr/sbin/linkcli-setup               one-step configuration: user, agent CLIs, port,
 #                                         HTTPS certificate (incl. acme.sh), first login
@@ -51,6 +53,10 @@ install -m 0644 "$HERE/files/default" "$PKG/etc/default/linkcli"
 install -d "$PKG/usr/share/linkcli/runner"
 install -m 0755 "$ROOT/scripts/runner/linkcli-runner-kit.sh" "$PKG/usr/share/linkcli/runner/linkcli-runner-kit.sh"
 install -m 0644 "$ROOT/scripts/runner/linkcli-runner-setup.sh" "$PKG/usr/share/linkcli/runner/linkcli-runner-setup.sh"
+# Per-role installers for the runner machine (copied there; see Settings > Runners).
+for script in linkcli-runner-role.sh install-builder.sh install-tester.sh; do
+  install -m 0644 "$ROOT/scripts/runner/$script" "$PKG/usr/share/linkcli/runner/$script"
+done
 ln -s /usr/share/linkcli/runner/linkcli-runner-kit.sh "$PKG/usr/bin/linkcli-runner-kit"
 
 INSTALLED_KB="$(du -sk "$PKG" | cut -f1)"

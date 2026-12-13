@@ -23,7 +23,7 @@
     "files": "Files",
     "git": "Source Control",
     "runner": "Runner",
-    "channel": "Channel",
+    "channel": "Collaboration log",
     "tasks": "Tasks",
     "browser": "Browser",
     "computer": "Computer",
@@ -488,12 +488,17 @@
     "alwaysAllow": "Always allow",
     "deny": "Deny",
     "denied": "User denied tool use",
+    "denyWithReason": "Deny with reason…",
+    "deniedWithReason": "User denied tool use: {{reason}}",
+    "reasonPlaceholder": "Why? The agent will see this (optional)",
     "open": "Open",
     "alwaysCovers": "Always allow covers: {{rule}}",
     "approvePlan": "Build it",
     "revisePlan": "Revise",
     "revisePlanMessage": "User asked to revise the plan",
-    "reason": "Agent: {{reason}}"
+    "reason": "Agent: {{reason}}",
+    "retry": "Redo it",
+    "staleNote": "The server restarted before this was answered, so the request itself has lapsed. \"Redo it\" asks the agent to do this step again (it will ask once more)."
   },
   "remoteRun": {
     "runner": "Runner",
@@ -514,10 +519,23 @@
       "failed": "failed",
       "cancelled": "cancelled",
       "lost": "lost"
+    },
+    "waitingInQueue": "Waiting for earlier jobs of this project to finish…",
+    "syncingProject": "Copying the project to the runner…",
+    "phase": {
+      "queued": "Queued · {{time}}",
+      "ahead_one": "{{count}} job ahead",
+      "ahead_other": "{{count}} jobs ahead",
+      "syncing": "Syncing · {{time}}",
+      "running": "Running · {{time}}",
+      "total": "Total {{time}}",
+      "wait": "queued {{time}}",
+      "sync": "sync {{time}}",
+      "run": "run {{time}}"
     }
   },
   "channel": {
-    "noSession": "Pick or start a session to see its channel.",
+    "noSession": "Pick or start a session to see its collaboration log.",
     "loading": "Loading…",
     "empty": "Nothing recorded yet. Remote Run jobs and permission requests of this session appear here.",
     "roles": {
@@ -545,8 +563,11 @@
     "inputRequested": "asked",
     "allowed": "Allowed",
     "denied": "Denied",
+    "reasonLabel": "Reason: {{reason}}",
     "answeredBy": "by {{user}} on {{device}}",
     "cancelled": "Withdrawn: {{reason}}",
-    "waiting": "Waiting for an answer"
+    "waiting": "Waiting for an answer",
+    "retried": "Asked the agent to redo it (the server had restarted)",
+    "retryFailed": "Could not ask the agent to redo it: {{error}}"
   }
 }

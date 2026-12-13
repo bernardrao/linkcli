@@ -19,6 +19,7 @@ function readItem(value: unknown): PendingInputItem | null {
     // Older servers send no input at all; treat that as cut too.
     inputTruncated: record.inputTruncated !== false,
     reason: typeof record.reason === 'string' && record.reason.trim() ? record.reason.trim() : null,
+    ...(record.stale === true ? { stale: true } : {}),
   };
 }
 

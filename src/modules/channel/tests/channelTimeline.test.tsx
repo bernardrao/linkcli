@@ -77,8 +77,11 @@ test('follows live frames for its own session only and catches up after a reconn
   emit({ kind: 'channel_event', event: event(1, { channel: 'other', kind: 'input.cancelled', correlationId: 'r1' }) });
   expect(screen.getByText('channel.waiting')).toBeTruthy();
 
-  emit({ kind: 'channel_event', event: event(2, { kind: 'input.answered', correlationId: 'r1', fromRole: 'decider', body: { allow: false } }) });
+  emit({ kind: 'channel_event', event: event(2, { kind: 'input.answered', correlationId: 'r1', fromRole: 'decider', body: { allow: false, message: 'User denied tool use: no', reason: 'no' } }) });
   await screen.findByText('channel.denied');
+  // The reason the user typed is shown, not the message built for the agent.
+  expect(screen.getByText('channel.reasonLabel')).toBeTruthy();
+  expect(screen.queryByText(/User denied/)).toBeNull();
 
   // Missed while offline; read from after seq 2 on reconnect.
   stored.push(event(2, {}), event(3, { kind: 'release.note', body: { text: 'v1' } }));

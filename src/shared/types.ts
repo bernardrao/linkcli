@@ -280,6 +280,11 @@ export type PendingInputItem = {
   inputTruncated: boolean;
   /** What the agent said just before asking, which usually says why; null when nothing. */
   reason: string | null;
+  /**
+   * The server restarted after the request: the run that asked is gone.
+   * Allowing it makes the server start a new turn that redoes the step.
+   */
+  stale?: boolean;
 };
 
 /**
@@ -1581,7 +1586,7 @@ export type AgentContext = {
 };
 
 /** Identifier of a top-level section in the settings dialog; use it whenever a tab is stored, compared or requested so deep links, the sidebar and the command palette all agree on the same set of names. */
-export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'about';
+export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'runners' | 'notifications' | 'plugins' | 'about';
 
 /** The coding-agent CLI a settings screen is configuring, aliasing LLMProvider so agent-scoped settings read as being about an agent rather than a chat model. */
 export type AgentProvider = LLMProvider;
@@ -2120,15 +2125,45 @@ export type RemoteRunJob = {
   cancelRequested: boolean;
   sessionId: string | null;
   createdAt: string;
+  /** When it left the queue and began syncing; the sync ends at `startedAt`. */
+  syncStartedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** The commit the runner got instead of the working folder (pipeline steps). */
+  commit?: string | null;
+  /** The pipeline run and step this job belongs to, when it is a pipeline step. */
+  pipelineId?: string | null;
+  pipelineStep?: string | null;
+  afterJobId?: string | null;
 };
 
 /** The configured runners (`/api/remote-run/runners`); `enabled` is false when none are configured. */
 export type RemoteRunRunners = {
   enabled: boolean;
   defaultRunner: string | null;
-  runners: { name: string; destination: string; root: string }[];
+  /**
+   * `role` is the pipeline role a runner serves (builder, tester), or null.
+   * `registeredAt` is set for runners added on the settings page (removable
+   * there); runners from the server's LINKCLI_RUNNERS have null.
+   */
+  runners: { name: string; role: string | null; destination: string; root: string; registeredAt: string | null }[];
+};
+
+/** The server's ssh public key for runners (`/api/remote-run/server-key`); shown by the Runners settings. */
+export type RemoteRunServerKey = {
+  publicKey: string;
+  keyPath: string;
+  fromEnvironment: boolean;
+};
+
+/** A runner as checked or stored by `POST /api/remote-run/runners`; previewed by the Runners settings. */
+export type RemoteRunRegisteredRunner = {
+  name: string;
+  role: string | null;
+  destination: string;
+  root: string;
+  hostKey: string;
+  registeredAt: string;
 };
 
 // ---------------------------

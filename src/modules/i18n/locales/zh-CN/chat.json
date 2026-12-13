@@ -480,6 +480,9 @@
     "modelDeleteFailed": "无法删除此模型。",
     "cancelEditing": "取消编辑",
     "userDeniedTool": "用户拒绝了工具调用",
+    "userDeniedToolWithReason": "用户拒绝了工具调用，原因：{{reason}}",
+    "denyWithReason": "附原因拒绝…",
+    "denyReasonPlaceholder": "为什么拒绝？Claude 会看到（可不填）",
     "showTokenUsage": "显示 Token 用量",
     "fallbackCommands": {
       "models": "浏览当前供应商的可用模型。",

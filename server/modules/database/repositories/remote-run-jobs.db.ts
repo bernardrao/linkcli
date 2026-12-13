@@ -15,8 +15,13 @@ type JobRow = {
   cancel_requested: number;
   session_id: string | null;
   created_at: string;
+  sync_started_at: string | null;
   started_at: string | null;
   finished_at: string | null;
+  commit_sha: string | null;
+  pipeline_id: string | null;
+  pipeline_step: string | null;
+  after_job_id: string | null;
 };
 
 const COLUMN_BY_FIELD: Record<keyof Omit<RemoteRunJob, 'jobId'>, keyof JobRow> = {
@@ -32,8 +37,13 @@ const COLUMN_BY_FIELD: Record<keyof Omit<RemoteRunJob, 'jobId'>, keyof JobRow> =
   cancelRequested: 'cancel_requested',
   sessionId: 'session_id',
   createdAt: 'created_at',
+  syncStartedAt: 'sync_started_at',
   startedAt: 'started_at',
   finishedAt: 'finished_at',
+  commit: 'commit_sha',
+  pipelineId: 'pipeline_id',
+  pipelineStep: 'pipeline_step',
+  afterJobId: 'after_job_id',
 };
 
 function toJob(row: JobRow): RemoteRunJob {
@@ -51,8 +61,13 @@ function toJob(row: JobRow): RemoteRunJob {
     cancelRequested: row.cancel_requested === 1,
     sessionId: row.session_id,
     createdAt: row.created_at,
+    syncStartedAt: row.sync_started_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
+    commit: row.commit_sha ?? null,
+    pipelineId: row.pipeline_id ?? null,
+    pipelineStep: row.pipeline_step ?? null,
+    afterJobId: row.after_job_id ?? null,
   };
 }
 

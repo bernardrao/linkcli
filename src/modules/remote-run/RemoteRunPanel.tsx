@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useRemoteRunJobs } from '@/modules/remote-run/hooks/useRemoteRunJobs';
 import { useRemoteRunRunners } from '@/modules/remote-run/hooks/useRemoteRunRunners';
+import { describeJobTiming, isFinished, type Translate } from '@/modules/remote-run/jobTiming';
 import { Button, Input } from '@/shared/ui';
 import type { Project, RemoteRunJob } from '@/shared/types';
 import { cn } from '@/shared/utils';
@@ -18,19 +19,28 @@ const STATUS_STYLES: Record<RemoteRunJob['status'], string> = {
   lost: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
 };
 
-const isFinished = (job: RemoteRunJob) => ['succeeded', 'failed', 'cancelled', 'lost'].includes(job.status);
-
 function formatTime(iso: string | null): string {
   if (!iso) return '';
   const date = new Date(iso);
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-function formatDuration(job: RemoteRunJob): string {
-  if (!job.startedAt) return '';
-  const end = job.finishedAt ? Date.parse(job.finishedAt) : Date.now();
-  const seconds = Math.max(0, Math.round((end - Date.parse(job.startedAt)) / 1000));
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+/** The text in the output box before any output arrives. */
+/** "build @ 1a2b3c4" for a pipeline step (pipeline_submit), nothing for a plain job. */
+function PipelineBadge({ job }: { job: RemoteRunJob }) {
+  if (!job.pipelineStep) return null;
+  return (
+    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground" title={job.commit ?? undefined}>
+      {job.pipelineStep}{job.commit ? ` @ ${job.commit.slice(0, 7)}` : ''}
+    </span>
+  );
+}
+
+function placeholderFor(job: RemoteRunJob, t: Translate): string {
+  if (isFinished(job)) return t('remoteRun.noOutput');
+  if (job.status === 'queued') return t('remoteRun.waitingInQueue');
+  if (job.status === 'syncing') return t('remoteRun.syncingProject');
+  return t('remoteRun.waitingForOutput');
 }
 
 type RemoteRunPanelProps = {
@@ -52,6 +62,15 @@ export function RemoteRunPanel({ selectedProject, isVisible }: RemoteRunPanelPro
   const [submitting, setSubmitting] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   const stickToBottomRef = useRef(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const selectedIsLive = Boolean(selectedJob && !isFinished(selectedJob));
+
+  // Tick once a second while the selected job is going, so its phase timer moves.
+  useEffect(() => {
+    if (!selectedIsLive || !isVisible) return undefined;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [selectedIsLive, isVisible]);
 
   useEffect(() => {
     const element = logRef.current;
@@ -84,7 +103,7 @@ export function RemoteRunPanel({ selectedProject, isVisible }: RemoteRunPanelPro
           >
             <option value="">{t('remoteRun.defaultRunner', { name: defaultRunner ?? '' })}</option>
             {runners.map((entry) => (
-              <option key={entry.name} value={entry.name}>{entry.name}</option>
+              <option key={entry.name} value={entry.name}>{entry.role ? `${entry.name} (${entry.role})` : entry.name}</option>
             ))}
           </select>
         )}
@@ -124,6 +143,7 @@ export function RemoteRunPanel({ selectedProject, isVisible }: RemoteRunPanelPro
                   <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-xs font-medium', STATUS_STYLES[job.status])}>
                     {t(`remoteRun.status.${job.status}`)}{job.exitCode !== null && job.status !== 'succeeded' ? ` ${job.exitCode}` : ''}
                   </span>
+                  <PipelineBadge job={job} />
                   <span className="min-w-0 flex-1 truncate font-mono text-xs" title={job.command}>{job.command}</span>
                   <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{job.runner}</span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatTime(job.createdAt)}</span>
@@ -137,9 +157,12 @@ export function RemoteRunPanel({ selectedProject, isVisible }: RemoteRunPanelPro
       {selectedJob && (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs text-muted-foreground">
+            <PipelineBadge job={selectedJob} />
             <span className="font-mono text-foreground">{selectedJob.command}</span>
             <span>{t('remoteRun.onRunner', { name: selectedJob.runner })}</span>
-            {formatDuration(selectedJob) && <span>{formatDuration(selectedJob)}</span>}
+            <span className="tabular-nums" data-testid="remote-run-timing">
+              {describeJobTiming(selectedJob, jobs, nowMs, t).join(' · ')}
+            </span>
             {selectedJob.note && <span className="text-amber-700 dark:text-amber-300">{selectedJob.note}</span>}
             {selectedJob.error && <span className="text-red-700 dark:text-red-300">{selectedJob.error}</span>}
             {!isFinished(selectedJob) && (
@@ -164,7 +187,7 @@ export function RemoteRunPanel({ selectedProject, isVisible }: RemoteRunPanelPro
             }}
             className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all bg-muted/40 px-3 py-2 font-mono text-xs leading-relaxed"
           >
-            {logText || (isFinished(selectedJob) ? t('remoteRun.noOutput') : t('remoteRun.waitingForOutput'))}
+            {logText || placeholderFor(selectedJob, t)}
           </pre>
         </div>
       )}

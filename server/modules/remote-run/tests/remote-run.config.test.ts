@@ -19,8 +19,8 @@ test('parses several runners and the default', () => {
     LINKCLI_RUNNER_SSH_KEY: '/root/.ssh/id_runner',
   });
   assert.deepEqual(config.runners, [
-    { name: 'bkk156', destination: 'linkcli@100.64.0.156', root: '/projects/runner' },
-    { name: 'gpu', destination: 'gpubox', root: '/srv/jobs' },
+    { name: 'bkk156', role: null, destination: 'linkcli@100.64.0.156', root: '/projects/runner' },
+    { name: 'gpu', role: null, destination: 'gpubox', root: '/srv/jobs' },
   ]);
   assert.equal(config.defaultRunner, 'gpu');
   assert.equal(config.sshKeyPath, '/root/.ssh/id_runner');
@@ -48,8 +48,27 @@ test('rejects unsafe or malformed entries and keeps the good ones', () => {
   assert.equal(config.problems.length, 9);
 });
 
+test('a runner may name the pipeline role it serves', () => {
+  const config = readRemoteRunConfig({
+    LINKCLI_RUNNERS: [
+      'homepc-builder:builder=linkcli-builder@100.64.0.156:/srv/linkcli/builder',
+      'homepc-tester:tester=linkcli-tester@100.64.0.156:/srv/linkcli/tester',
+      'odd:deployer=host:/srv/x',
+      'empty:=host:/srv/y',
+      '-bad:builder=host:/srv/z',
+      'twice:builder:tester=host:/srv/w',
+    ].join(','),
+  });
+  assert.deepEqual(config.runners, [
+    { name: 'homepc-builder', role: 'builder', destination: 'linkcli-builder@100.64.0.156', root: '/srv/linkcli/builder' },
+    { name: 'homepc-tester', role: 'tester', destination: 'linkcli-tester@100.64.0.156', root: '/srv/linkcli/tester' },
+  ]);
+  assert.equal(config.problems.length, 4);
+  assert.match(config.problems[0], /unknown role "deployer"/);
+});
+
 test('a project syncs to <root>/<name>-<hash>, distinct for same-named folders', () => {
-  const runner = { name: 'r', destination: 'h', root: '/projects/runner' };
+  const runner = { name: 'r', role: null, destination: 'h', root: '/projects/runner' };
   const first = remoteProjectDir(runner, '/home/a/my app');
   const second = remoteProjectDir(runner, '/home/b/my app');
   assert.match(first, /^\/projects\/runner\/my_app-[0-9a-f]{8}$/);
@@ -65,6 +84,15 @@ test('project ignore lines become rsync rules ahead of .gitignore, last line fir
     '+ data/keep.txt',
     '- data/',
     ':- .gitignore',
+  ]);
+});
+
+test('commit exports send every file; ignore rules only protect runner paths', () => {
+  assert.deepEqual(buildSyncFilterRules(['data/', '!data/keep.txt'], { receiverOnly: true }), [
+    '-r .git/', '-r node_modules/', '-r .svn/', '-r .hg/',
+    '+r data/keep.txt',
+    '-r data/',
+    ':-r .gitignore',
   ]);
 });
 

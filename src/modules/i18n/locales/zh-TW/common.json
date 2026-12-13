@@ -23,7 +23,7 @@
     "files": "檔案",
     "git": "版本控制",
     "runner": "執行機",
-    "channel": "會議紀錄",
+    "channel": "協作紀錄",
     "tasks": "任務",
     "browser": "瀏覽器",
     "computer": "電腦"
@@ -326,12 +326,17 @@
     "alwaysAllow": "一律允許",
     "deny": "拒絕",
     "denied": "使用者拒絕了工具呼叫",
+    "denyWithReason": "附原因拒絕…",
+    "deniedWithReason": "使用者拒絕了工具呼叫，原因：{{reason}}",
+    "reasonPlaceholder": "為什麼拒絕？Claude 會看到（可不填）",
     "open": "開啟工作階段",
     "alwaysCovers": "「一律允許」將記住：{{rule}}",
     "approvePlan": "依計畫執行",
     "revisePlan": "修改計畫",
     "revisePlanMessage": "使用者要求修改計畫",
-    "reason": "代理說明：{{reason}}"
+    "reason": "代理說明：{{reason}}",
+    "retry": "重新發起",
+    "staleNote": "服務在你答覆前重新啟動了，原請求已失效。點「重新發起」會讓 AI 重做這一步（它會再請求一次審批）。"
   },
   "remoteRun": {
     "runner": "執行機",
@@ -352,10 +357,22 @@
       "failed": "失敗",
       "cancelled": "已取消",
       "lost": "遺失"
+    },
+    "waitingInQueue": "等這個專案前面的任務跑完…",
+    "syncingProject": "正在把專案同步到執行機…",
+    "phase": {
+      "queued": "排隊中 · {{time}}",
+      "ahead_other": "前面還有 {{count}} 個任務",
+      "syncing": "同步中 · {{time}}",
+      "running": "執行中 · {{time}}",
+      "total": "共 {{time}}",
+      "wait": "排隊 {{time}}",
+      "sync": "同步 {{time}}",
+      "run": "執行 {{time}}"
     }
   },
   "channel": {
-    "noSession": "選擇或新建一個會話後可查看它的會議紀錄。",
+    "noSession": "選擇或新建一個會話後可查看它的協作紀錄。",
     "loading": "載入中…",
     "empty": "尚無紀錄。本會話的遠端執行任務和權限請求會顯示在這裡。",
     "roles": {
@@ -383,8 +400,11 @@
     "inputRequested": "請求",
     "allowed": "已允許",
     "denied": "已拒絕",
+    "reasonLabel": "原因：{{reason}}",
     "answeredBy": "{{user}} 在 {{device}} 上",
     "cancelled": "已撤回：{{reason}}",
-    "waiting": "等待回覆"
+    "waiting": "等待回覆",
+    "retried": "已讓 AI 重新發起（服務曾重新啟動）",
+    "retryFailed": "沒能讓 AI 重新發起：{{error}}"
   }
 }

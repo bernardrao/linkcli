@@ -649,6 +649,11 @@ export const api = {
     log: (jobId: string, offset: number) =>
       get(`/api/remote-run/jobs/${encodeURIComponent(jobId)}/log?offset=${offset}`),
     cancel: (jobId: string) => post(`/api/remote-run/jobs/${encodeURIComponent(jobId)}/cancel`),
+    serverKey: () => get('/api/remote-run/server-key'),
+    /** Checks (`dryRun`) or adds a runner from its install script's registration line. */
+    registerRunner: (registration: string, options: { host?: string; dryRun?: boolean } = {}) =>
+      post('/api/remote-run/runners', { registration, ...options }),
+    removeRunner: (name: string) => del(`/api/remote-run/runners/${encodeURIComponent(name)}`),
   },
 
   channels: {

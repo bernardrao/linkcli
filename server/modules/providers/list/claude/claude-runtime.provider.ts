@@ -39,7 +39,7 @@ import {
   notifyUserIfEnabled
 } from '@/modules/notifications/index.js';
 import { sessionHistoryCache } from '@/modules/providers/services/session-history-cache.service.js';
-import { createRemoteRunToolsForRun, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/index.js';
+import { createRemoteRunToolsForRun, describeRemoteRunToolForApproval, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/index.js';
 import {
   getReportedClaudeContextWindow,
   rememberClaudeContextWindow
@@ -1317,7 +1317,7 @@ async function queryClaudeSDK(
   // starts from the one its last run reported), the model the main thread's
   // assistant rows name, and the budget last published — re-sent with the
   // right total when the turn's `result` is the first to state the window.
-  let reportedContextWindow: number | null = getReportedClaudeContextWindow(providerSessionId) ?? null;
+  let reportedContextWindow: number | null = getReportedClaudeContextWindow(providerSessionId, options.model || null) ?? null;
   let mainThreadModel: string | null = null;
   let lastSentTokenBudget: TokenBudget | null = null;
 
@@ -1567,7 +1567,9 @@ async function queryClaudeSDK(
       }
 
       const requestId = createRequestId();
-      ws.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
+      // A pipeline run is approved by its commands, not just its commit id.
+      const shownInput = (await describeRemoteRunToolForApproval(toolName, input, options.cwd).catch(() => null)) ?? input;
+      ws.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input: shownInput, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
       emitNotification(notificationEvent({
         provider: 'claude',
         sessionId: sessionId || capturedSessionId || null,
@@ -1587,7 +1589,7 @@ async function queryClaudeSDK(
           // approvals up directly; provider id only for legacy callers.
           _sessionId: sessionId || capturedSessionId || null,
           _toolName: toolName,
-          _input: input,
+          _input: shownInput,
           _receivedAt: new Date(),
         },
         onCancel: (reason: string) => {
@@ -1823,7 +1825,7 @@ async function queryClaudeSDK(
       const contextWindowChanged = Boolean(turnContextWindow) && turnContextWindow !== reportedContextWindow;
       if (turnContextWindow) {
         reportedContextWindow = turnContextWindow;
-        rememberClaudeContextWindow(message.session_id || capturedSessionId, turnContextWindow);
+        rememberClaudeContextWindow(message.session_id || capturedSessionId, turnContextWindow, mainThreadModel);
         if (contextWindowChanged && sessionKey()) {
           // A history page cached before this turn ended carries the old total.
           sessionHistoryCache.invalidate(sessionKey());

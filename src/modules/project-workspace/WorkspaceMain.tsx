@@ -76,6 +76,10 @@ function WorkspaceMain({
   // so that re-clicking the same folder is a new request the tree acts on.
   const [revealDirectory, setRevealDirectory] = useState<DirectoryRevealRequest | null>(null);
 
+  // The collaboration log loads on its first visit and then stays mounted.
+  const [channelTabOpened, setChannelTabOpened] = useState(activeTab === 'channel');
+  if (activeTab === 'channel' && !channelTabOpened) setChannelTabOpened(true);
+
   const shouldShowTasksTab = Boolean(tasksEnabled && isTaskMasterInstalled);
   const shouldShowBrowserTab = browserUseEnabled;
 
@@ -234,8 +238,9 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab === 'channel' && (
-            <div className="h-full overflow-hidden">
+          {/* Kept mounted after the first visit: coming back only reads the events added since. */}
+          {channelTabOpened && (
+            <div className={`h-full overflow-hidden ${activeTab === 'channel' ? 'block' : 'hidden'}`}>
               <ChannelTimeline sessionId={selectedSession?.id ?? null} isVisible={activeTab === 'channel'} />
             </div>
           )}

@@ -1,6 +1,6 @@
 import { isTerminalJob, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
-import { REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/remote-run.tools.js';
-import type { ChannelEvent, ChannelEventInput, RemoteRunJob } from '@/shared/types.js';
+import { PIPELINE_SUBMIT_TOOL_NAME, REMOTE_RUN_MCP_SERVER_NAME } from '@/modules/remote-run/remote-run.tools.js';
+import type { ChannelEvent, ChannelEventInput, ChannelRole, RemoteRunJob } from '@/shared/types.js';
 
 /**
  * Writes each Remote Run job's life into its session's channel:
@@ -12,6 +12,9 @@ import type { ChannelEvent, ChannelEventInput, RemoteRunJob } from '@/shared/typ
  *
  * Jobs without a session (submitted from the Remote Run page) have no channel
  * and are not recorded. The job id is the correlation id of all three.
+ *
+ * A pipeline step's events also carry the pipeline id, step and commit, and
+ * its started/finished events come from the runner's role (builder, tester).
  */
 
 type ChannelWriter = {
@@ -40,12 +43,16 @@ function stageOf(job: RemoteRunJob): Stage {
 
 const STAGE_ORDER: Record<Stage, number> = { requested: 0, started: 1, finished: 2 };
 
-function readCommand(event: ChannelEvent): string | null {
+function readInputField(event: ChannelEvent, field: string): string | null {
   const input = event.body.input;
   if (!input || typeof input !== 'object') return null;
-  const command = (input as Record<string, unknown>).command;
-  return typeof command === 'string' ? command.trim() : null;
+  const value = (input as Record<string, unknown>)[field];
+  return typeof value === 'string' ? value.trim() : null;
 }
+
+const pipelineOf = (job: RemoteRunJob) => (job.pipelineId
+  ? { pipeline: { id: job.pipelineId, step: job.pipelineStep, commit: job.commit } }
+  : {});
 
 /** Wires a Remote Run service to the channel log. Used once by the Remote Run module composition. */
 export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel: ChannelWriter): () => void {
@@ -60,14 +67,20 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
     return stage;
   };
 
+  // A pipeline step was allowed by the pipeline_submit answer for its commit; a plain job by the remote_run answer for its command.
   const findApproval = (job: RemoteRunJob, sessionId: string): ChannelEvent | null => channel.findLatest(
     sessionId,
     (event) => event.kind === 'input.answered'
-      && event.body.toolName === REMOTE_RUN_TOOL_NAME
       && event.body.allow === true
-      && readCommand(event) === job.command,
+      && (job.pipelineId
+        ? event.body.toolName === PIPELINE_SUBMIT_TOOL_NAME && readInputField(event, 'commit') === job.commit
+        : event.body.toolName === REMOTE_RUN_TOOL_NAME && readInputField(event, 'command') === job.command),
     APPROVAL_LOOKBACK_EVENTS,
   );
+
+  const roleOf = (job: RemoteRunJob): ChannelRole => (job.pipelineId
+    ? service.getRunners().runners.find((runner) => runner.name === job.runner)?.role ?? 'system'
+    : 'system');
 
   const writeFinished = async (job: RemoteRunJob, sessionId: string) => {
     let outputTail = '';
@@ -84,10 +97,11 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
     channel.append({
       channel: sessionId,
       fromNode: job.runner,
-      fromRole: 'system',
+      fromRole: roleOf(job),
       kind: 'job.finished',
       correlationId: job.jobId,
       body: {
+        ...pipelineOf(job),
         jobId: job.jobId,
         runner: job.runner,
         status: job.status,
@@ -120,6 +134,7 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
         kind: 'job.requested',
         correlationId: job.jobId,
         body: {
+          ...pipelineOf(job),
           jobId: job.jobId,
           runner: job.runner,
           command: job.command,
@@ -134,10 +149,10 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
       channel.append({
         channel: sessionId,
         fromNode: job.runner,
-        fromRole: 'system',
+        fromRole: roleOf(job),
         kind: 'job.started',
         correlationId: job.jobId,
-        body: { jobId: job.jobId, runner: job.runner, remoteDir: job.remoteDir },
+        body: { ...pipelineOf(job), jobId: job.jobId, runner: job.runner, remoteDir: job.remoteDir },
       });
     }
     if (stage === 'finished') {

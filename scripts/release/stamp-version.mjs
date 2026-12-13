@@ -9,7 +9,8 @@
  * compared numerically, so later builds always sort higher.
  *
  * Run it before building, so the client bundle and the server report the same
- * version:  npm run version:stamp   (or `npm run package:deb`, which does it first)
+ * version. `npm run build` does it first (the prebuild script), and so does
+ * everything that builds through it (package:deb, start, desktop:*).
  *
  * Optional argument: an ISO date-time to stamp instead of now (for tests).
  */

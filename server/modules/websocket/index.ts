@@ -12,5 +12,11 @@ export { runDetachedChatTurn } from './services/chat-websocket.service.js';
 export { getShellBufferStats } from './services/shell-websocket.service.js';
 export type { ProviderRuntimeGateway } from './services/chat-websocket.service.js';
 // setPendingInputChannelWriter: used by the server entrypoint so permission requests and answers
-// are recorded in each session's channel log.
-export { setPendingInputChannelWriter } from './services/pending-input.service.js';
+// are recorded in each session's channel log; restoreInputsLeftOpen (with the two kind constants) so
+// requests a previous process left waiting pop up again after a restart.
+export {
+  INPUT_CLOSING_KINDS,
+  INPUT_REQUESTED_KIND,
+  restoreInputsLeftOpen,
+  setPendingInputChannelWriter,
+} from './services/pending-input.service.js';

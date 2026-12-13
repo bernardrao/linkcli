@@ -57,6 +57,14 @@ export function findLatestChannelEvent(channel: string, matches: (event: Channel
   return getService().findLatest(channel, matches, lookback);
 }
 
+/**
+ * Used by the server entrypoint at startup to find permission requests a
+ * previous process left unanswered (they were only held in its memory).
+ */
+export function listUnclosedChannelEvents(openKind: string, closingKinds: readonly string[]): ChannelEvent[] {
+  return getService().listUnclosed(openKind, closingKinds);
+}
+
 /** Used by the server entrypoint to push every new event to connected pages. */
 export function onChannelEvent(listener: (event: ChannelEvent) => void): () => void {
   return getService().onEvent(listener);

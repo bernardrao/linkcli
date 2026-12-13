@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { ChannelEventInput, NormalizedMessage } from '@/shared/types.js';
+import type { ChannelEvent, ChannelEventInput, NormalizedMessage } from '@/shared/types.js';
 import {
   findRequestReason,
   recordPermissionAnswer,
   resetPendingInputs,
+  restoreInputsLeftOpen,
   sendPendingInputSnapshot,
   setPendingInputChannelWriter,
+  takeStaleInput,
   trackPendingInput,
 } from '@/modules/websocket/services/pending-input.service.js';
 import { connectedClients } from '@/modules/websocket/services/websocket-state.service.js';
@@ -191,6 +193,9 @@ test('requests, answers and cancellations are recorded in the session channel', 
 
       trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r2', toolName: 'Edit' }));
       trackPendingInput(event({ kind: 'permission_cancelled', sessionId: 's1', requestId: 'r2' }));
+      trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r4', toolName: 'Bash' }));
+      recordPermissionAnswer('r4', { allow: false, message: 'User denied tool use: not now', reason: 'not now' }, { user: 'alice', device: 'Android' });
+      trackPendingInput(event({ kind: 'permission_resolved', sessionId: 's1', requestId: 'r4' }));
       trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r3', toolName: 'Write' }));
       trackPendingInput(event({ kind: 'complete', sessionId: 's1' }));
     });
@@ -205,6 +210,8 @@ test('requests, answers and cancellations are recorded in the session channel', 
       ['input.answered', 'r1', 'decider'],
       ['input.requested', 'r2', 'architect'],
       ['input.cancelled', 'r2', 'system'],
+      ['input.requested', 'r4', 'architect'],
+      ['input.answered', 'r4', 'decider'],
       ['input.requested', 'r3', 'architect'],
       ['input.cancelled', 'r3', 'system'],
     ],
@@ -215,4 +222,37 @@ test('requests, answers and cancellations are recorded in the session channel', 
     [recorded[1].body?.allow, recorded[1].body?.answeredBy, recorded[1].body?.device, recorded[1].body?.toolName, recorded[1].body?.rememberEntry],
     [true, 'alice', 'iPad', 'Bash', 'Bash(make:*)'],
   );
+  assert.equal(recorded[1].body?.reason, null);
+  assert.deepEqual([recorded[5].body?.allow, recorded[5].body?.reason], [false, 'not now']);
+});
+
+test('after a restart, requests the previous process left waiting pop up again as stale', () => {
+  withClients((watcher) => {
+    // r2 belongs to this process and is genuinely waiting.
+    trackPendingInput(event({ kind: 'permission_request', sessionId: 's1', requestId: 'r2', toolName: 'Bash', input: {} }));
+    const left = (correlationId: string): ChannelEvent => ({
+      id: correlationId, channel: 's1', seq: 1, ts: '2026-12-13T05:31:13.487Z', fromNode: 'la25', fromRole: 'architect',
+      kind: 'input.requested', correlationId,
+      body: { requestId: correlationId, provider: 'claude', toolName: 'Bash', input: { command: 'npm test' }, reason: 'Run the tests' },
+    });
+    assert.equal(restoreInputsLeftOpen([left('r1'), left('r2')]), 1);
+
+    // A page connecting now is asked about it.
+    const late = new FakeConnection();
+    sendPendingInputSnapshot(late as never);
+    const items = late.frames[0].items as Array<Record<string, unknown>>;
+    const restored = items.find((item) => item.requestId === 'r1');
+    assert.equal(restored?.stale, true);
+    assert.deepEqual(restored?.input, { command: 'npm test' });
+    assert.equal(restored?.reason, 'Run the tests');
+    assert.equal(restored?.createdAt, '2026-12-13T05:31:13.487Z');
+
+    // A new run of the session ending does not drop it; only an answer does.
+    trackPendingInput(event({ kind: 'complete', sessionId: 's1' }));
+    assert.equal(takeStaleInput('r2'), null);
+    watcher.frames.length = 0;
+    assert.equal(takeStaleInput('r1')?.requestId, 'r1');
+    assert.deepEqual(watcher.frames.map((frame) => [frame.kind, frame.requestId]), [['input_cleared', 'r1']]);
+    assert.equal(takeStaleInput('r1'), null);
+  });
 });

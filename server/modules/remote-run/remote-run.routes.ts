@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 
+import type { RunnerRegistration } from '@/modules/remote-run/remote-run.registration.js';
 import type { RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
 import { AppError } from '@/shared/utils.js';
 
@@ -40,7 +41,11 @@ function createRouteHandler(operation: (request: Request, response: Response) =>
  * The Remote Run HTTP API, mounted at `/api/remote-run` by the server
  * composition root (and built directly by the route tests).
  */
-export function createRemoteRunRouter(service: RemoteRunService, getProjectPath: ProjectPathLookup): express.Router {
+export function createRemoteRunRouter(
+  service: RemoteRunService,
+  getProjectPath: ProjectPathLookup,
+  registration: RunnerRegistration,
+): express.Router {
   const router = express.Router();
 
   const resolveProjectPath = (projectId: string | undefined): string | undefined => {
@@ -58,11 +63,42 @@ export function createRemoteRunRouter(service: RemoteRunService, getProjectPath:
 
   router.get('/runners', createRouteHandler((_request, response) => {
     const { runners, defaultRunner } = service.getRunners();
+    const registered = new Map(registration.listRegistered().map((runner) => [runner.name, runner]));
     response.json({
       enabled: service.isEnabled(),
       defaultRunner,
-      runners: runners.map(({ name, destination, root }) => ({ name, destination, root })),
+      runners: runners.map(({ name, role, destination, root }) => ({
+        name,
+        role,
+        destination,
+        root,
+        // Added on the settings page (removable there) rather than in LINKCLI_RUNNERS.
+        registeredAt: registered.get(name)?.registeredAt ?? null,
+      })),
     });
+  }));
+
+  // The server's public key, for the runners' install scripts (created on first request).
+  router.get('/server-key', createRouteHandler(async (_request, response) => {
+    response.json(await registration.serverKey());
+  }));
+
+  // Adds a runner from its install script's registration line; `dryRun` only checks it.
+  router.post('/runners', createRouteHandler(async (request, response) => {
+    const body = (typeof request.body === 'object' && request.body !== null ? request.body : {}) as Record<string, unknown>;
+    const text = typeof body.registration === 'string' ? body.registration : '';
+    if (!text.trim()) throw badRequest('registration is required');
+    const runner = await registration.register(text, { host: readOptionalString(body.host), dryRun: body.dryRun === true });
+    const { name, role, destination, root, hostKey, registeredAt } = runner;
+    response.status(body.dryRun === true ? 200 : 201).json({ runner: { name, role, destination, root, hostKey, registeredAt } });
+  }));
+
+  router.delete('/runners/:name', createRouteHandler(async (request, response) => {
+    const name = String(request.params.name);
+    if (!(await registration.remove(name))) {
+      throw new AppError('Only runners added on this page can be removed here', { code: 'REMOTE_RUN_RUNNER_NOT_FOUND', statusCode: 404 });
+    }
+    response.json({ removed: name });
   }));
 
   router.get('/jobs', createRouteHandler((request, response) => {

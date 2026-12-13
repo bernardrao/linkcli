@@ -97,7 +97,8 @@
     "computer": "電腦使用",
     "notifications": "通知",
     "plugins": "外掛",
-    "about": "關於"
+    "about": "關於",
+    "runners": "Runner"
   },
   "notifications": {
     "title": "通知",
@@ -602,5 +603,39 @@
     "releases": "版本發佈",
     "basedOn": "基於",
     "upstreamBase": "上游原始版本"
+  },
+  "runnersSettings": {
+    "serverKeyTitle": "伺服器金鑰",
+    "serverKeyDescription": "Runner 只接受這把金鑰。安裝腳本會把它寫進 runner 使用者的授權金鑰；這裡顯示的不含任何機密。",
+    "loading": "載入中…",
+    "copy": "複製",
+    "scriptsHint": "把本伺服器 {{dir}} 下的 runner 腳本（install-builder.sh、install-tester.sh、linkcli-runner-role.sh、linkcli-runner-setup.sh）複製到 runner 機器，然後在那裡執行：",
+    "install": {
+      "builder": "Builder（編譯；不帶 AI）",
+      "tester": "Tester"
+    },
+    "installHint": "每條命令會建立該角色的使用者（linkcli-builder / linkcli-tester）、/srv/linkcli 下的工作目錄和授權金鑰，最後印出一行以 linkcli-runner: 開頭的註冊資訊，並儲存為 .txt 檔。",
+    "addTitle": "新增 runner",
+    "addDescription": "貼上安裝腳本印出的那一行，或上傳它儲存的 .txt 檔。",
+    "registrationLabel": "Runner 註冊資訊",
+    "check": "檢查",
+    "upload": "上傳檔案",
+    "add": "新增 runner",
+    "added": "已新增 {{name}}，立即可用，無需重新啟動。",
+    "hostHint": "本伺服器如何連到這台 runner（IP 或主機名稱）。腳本自動猜測，有誤可在此修改。",
+    "fields": {
+      "name": "名稱",
+      "role": "角色",
+      "user": "使用者",
+      "root": "工作目錄",
+      "hostKey": "主機金鑰",
+      "host": "位址"
+    },
+    "listTitle": "Runner 清單",
+    "none": "還沒有 runner。",
+    "default": "預設",
+    "remove": "移除",
+    "confirmRemove": "確認移除",
+    "fromServerSettings": "來自 /etc/default/linkcli"
   }
 }

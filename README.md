@@ -164,6 +164,44 @@ sudo sh linkcli-runner-homepc/install.sh
 sudo systemctl restart linkcli-server
 ```
 
+**一台机器、多个角色**（流水线里的编译、测试身份）：加 `--role`，每个角色一个独立的 runner 用户和工作目录，
+在 LinkCli 里各是一台 runner（名字是 `名称-角色`）：
+
+```sh
+sudo linkcli-runner-kit --name homepc --host 100.64.0.156 --role builder --role tester
+# → homepc-builder：用户 linkcli-builder，目录 /srv/linkcli/builder
+#   homepc-tester ：用户 linkcli-tester， 目录 /srv/linkcli/tester
+# 自定用户和目录：--role builder:build:/data/build
+```
+
+拷过去以后同样只运行一次 `install.sh`，它会依次装好每个用户。`/etc/default/linkcli` 里的条目写成
+`homepc-builder:builder=linkcli-builder@100.64.0.156:/srv/linkcli/builder`（`名称:角色=...`；角色目前是
+`builder` 或 `tester`，不写角色就是普通 runner）。不同用户的工作目录不能重叠，一个角色写不了另一个角色的文件。
+
+**在页面上添加（不用 sudo、不用重启 LinkCli）**：builder 和 tester 各有一个安装脚本，在 runner 机器上以 root 运行。
+
+1. 打开 LinkCli「设置 → Runner」，复制「服务端密钥」下面那两条命令（密钥已经填好；第一次打开时服务用户自己在
+   `~/.linkcli/remote-run/runner_ed25519` 生成，`LINKCLI_RUNNER_SSH_KEY` 设了就用它）。
+2. 把 LinkCli 服务器上 `/usr/share/linkcli/runner/` 里的四个文件拷到 runner：`install-builder.sh`、`install-tester.sh`、
+   `linkcli-runner-role.sh`、`linkcli-runner-setup.sh`（放同一个目录）。
+3. 在 runner 上运行：
+
+   ```sh
+   sudo sh install-builder.sh --key 'ssh-ed25519 AAAA... linkcli@server'   # 用户 linkcli-builder，目录 /srv/linkcli/builder
+   sudo sh install-tester.sh  --key 'ssh-ed25519 AAAA... linkcli@server'   # 用户 linkcli-tester， 目录 /srv/linkcli/tester
+   ```
+
+   脚本建用户（无密码、无 sudo）、建工作目录、写授权密钥（`/etc/linkcli-runner/authorized_keys/<用户>`），再装沙箱、sshd 规则和防火墙
+   （就是下面说的 `linkcli-runner-setup.sh install`）。地址默认取本机的 Tailscale IPv4，不是 Tailscale 就加 `--host 地址`；
+   名字默认 `主机名-角色`（`--name` 可改）；`--` 后面的选项原样交给 setup，比如 `-- --block-lan 192.168.0.0/16`。
+4. 每个脚本最后打印一行 `linkcli-runner:...`，同时存成 `linkcli-runner-<名字>.txt`。**要交给服务端的只有这一行（或这个文件）**，
+   每个角色一份：在「设置 → Runner → 添加 runner」里粘贴或上传，点「检查」核对名字、角色、目录、地址（地址可改），再「添加 runner」。
+   这一行里是名字、角色、用户、地址、工作目录和这台机器的 ssh 主机密钥，没有机密。LinkCli 把主机密钥写进
+   `~/.linkcli/remote-run/known_hosts`（不再是首次连接时盲信），runner 存在 `~/.linkcli/remote-run/runners.json`，立即可用。
+   页面添加的 runner 可以在同一页移除；`/etc/default/linkcli` 里的 runner 只能在那里改，名字也不能和它们重复。
+
+反方向只有一样东西：服务端的**公钥**（第 1 步那条命令里的 `--key`）交给 runner。私钥一直留在 LinkCli 服务器上。
+
 runner 上的 `install.sh` 会把它锁好，LinkCli 服务器只能做编译运行，看不到这台机器上的其他东西：
 
 - **开放目录**（`--root`，默认 `/projects`）：服务器唯一能读写的目录，项目同步到这里、在这里运行。
@@ -181,7 +219,9 @@ runner 上的 `install.sh` 会把它锁好，LinkCli 服务器只能做编译运
 - 可选（加在 `install.sh` 后面）：`--block-lan 192.168.0.0/16` 不让任务访问局域网（外网照常）；
   `--hide-processes` 让任务看不到别的用户的进程；`--no-network` 完全断网（`npm install` 等会失败）；
   `--expose /opt/sdk` 额外只读开放某个目录（如 `/opt` 下的工具链）。
-- `sudo sh linkcli-runner-setup.sh audit` 检查并列出仍可能暴露的东西；`uninstall` 全部撤销（保留工作目录）。
+- `sudo sh linkcli-runner-setup.sh list` 列出这台机器上的 runner 用户；`audit [--user 用户]` 检查并列出仍可能暴露的东西
+  （不指定就逐个检查）；`uninstall --user 用户` 撤销这个用户（保留工作目录），最后一个用户撤销时连共用的部分一起清掉。
+  旧版本装的单用户 runner 照常工作，下次对它运行 install 时自动换成新的布局。
 - 用 key 登录，不要给 runner 用户开 Tailscale SSH 的免密登录：它绕过上面的 sshd 规则（audit 会提示）。
 
 - 每个项目同步到 `<目录>/<文件夹名>-<哈希>`。`.git`、`node_modules`、`.gitignore` 里的路径和文件树里设置的忽略规则不同步；

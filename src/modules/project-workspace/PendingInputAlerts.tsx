@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { NavigateFunction } from 'react-router-dom';
 
 import { useWebSocket } from '@/shared/context/WebSocketContext';
+import { ReasonPrompt } from '@/shared/ui';
 import type { AppTab, PendingInputItem, Project } from '@/shared/types';
 import { describeThisDevice } from '@/shared/utils';
 import { buildClaudeToolPermissionEntry, grantClaudeToolPermission } from '@/modules/chat';
@@ -30,7 +31,8 @@ export function filterUnseenPendingInputs(
   activeTab: AppTab,
   viewedSessionId: string | null | undefined,
 ): PendingInputItem[] {
-  return items.filter((item) => !(activeTab === 'chat' && item.sessionId === viewedSessionId));
+  // A stale request is not in the chat's own approval bar, so it always pops up.
+  return items.filter((item) => item.stale || !(activeTab === 'chat' && item.sessionId === viewedSessionId));
 }
 
 function findSessionTitle(projects: Project[] | undefined, sessionId: string): string | null {
@@ -47,6 +49,8 @@ function findSessionTitle(projects: Project[] | undefined, sessionId: string): s
 type PermissionDecision = {
   allow: boolean;
   message?: string;
+  /** What the user typed when denying; recorded in the collaboration log. */
+  reason?: string;
   rememberEntry?: string | null;
   updatedInput?: unknown;
 };
@@ -89,7 +93,8 @@ const quietButton = `${buttonBase} font-normal text-muted-foreground hover:bg-mu
  * the Shell/Files/Git tab), so it is not missed. It says roughly what the
  * agent wants to do (Bash's own description and the command, the file path,
  * the URL) with what the agent said just before asking, and offers the
- * answers in place: Allow once / Always allow / Deny for a tool permission,
+ * answers in place: Allow once / Always allow / Deny / Deny with a reason
+ * (a short note the agent gets back) for a tool permission,
  * Build / Revise for a plan, the options of a single single-choice question. "Open" goes to the
  * session's chat for anything richer; "Later" hides that one request from the
  * pop-up (the Chat tab keeps its badge until it is answered).
@@ -103,6 +108,8 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
   const projectActions = useOptionalProjectActions();
   // Requests put off with "Later" or answered here; the server clears answered ones.
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
+  // The request whose "Deny with a reason" box is open, if any.
+  const [reasonForId, setReasonForId] = useState<string | null>(null);
 
   const visible = unseen.filter((item) => !dismissedIds.has(item.requestId));
   if (visible.length === 0) {
@@ -123,6 +130,12 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
     dismiss(item);
   };
 
+  const deny = (item: PendingInputItem, reason = '') => {
+    answer(item, reason
+      ? { allow: false, reason, message: t('inputAlert.deniedWithReason', { defaultValue: 'User denied tool use: {{reason}}', reason }) }
+      : { allow: false, message: t('inputAlert.denied', { defaultValue: 'User denied tool use' }) });
+  };
+
   const renderActions = (item: PendingInputItem) => {
     const kind = getPendingInputKind(item);
     const openButton = (primary: boolean) => (
@@ -135,6 +148,34 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
         {t('inputAlert.later', { defaultValue: 'Later' })}
       </button>
     );
+
+    if (item.stale) {
+      // Nothing waits on this answer any more: allowing asks the agent to redo the step.
+      return (
+        <>
+          <button type="button" onClick={() => answer(item, { allow: true })} className={primaryButton}>
+            {t('inputAlert.retry', { defaultValue: 'Redo it' })}
+          </button>
+          <button type="button" onClick={() => deny(item)} className={outlineButton}>
+            {t('inputAlert.deny', { defaultValue: 'Deny' })}
+          </button>
+          {laterButton}
+          {openButton(false)}
+        </>
+      );
+    }
+
+    if (kind === 'permission' && reasonForId === item.requestId) {
+      return (
+        <ReasonPrompt
+          placeholder={t('inputAlert.reasonPlaceholder', { defaultValue: 'Why? The agent will see this (optional)' })}
+          confirmLabel={t('inputAlert.deny', { defaultValue: 'Deny' })}
+          cancelLabel={t('buttons.cancel', { defaultValue: 'Cancel' })}
+          onConfirm={(reason) => deny(item, reason)}
+          onCancel={() => setReasonForId(null)}
+        />
+      );
+    }
 
     if (kind === 'permission') {
       const always = readAlwaysRule(item);
@@ -158,12 +199,11 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
               {t('inputAlert.alwaysAllow', { defaultValue: 'Always allow' })}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => answer(item, { allow: false, message: t('inputAlert.denied', { defaultValue: 'User denied tool use' }) })}
-            className={outlineButton}
-          >
+          <button type="button" onClick={() => deny(item)} className={outlineButton}>
             {t('inputAlert.deny', { defaultValue: 'Deny' })}
+          </button>
+          <button type="button" onClick={() => setReasonForId(item.requestId)} className={quietButton}>
+            {t('inputAlert.denyWithReason', { defaultValue: 'Deny with reason…' })}
           </button>
           {laterButton}
           {openButton(false)}
@@ -236,7 +276,7 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
       {visible.slice(0, MAX_VISIBLE_ALERTS).map((item) => {
         const sessionTitle = findSessionTitle(projectActions?.projects, item.sessionId);
         const summary = summarizePendingInput(item, t);
-        const always = getPendingInputKind(item) === 'permission' ? readAlwaysRule(item) : null;
+        const always = getPendingInputKind(item) === 'permission' && !item.stale ? readAlwaysRule(item) : null;
         return (
           <div
             key={item.requestId}
@@ -253,6 +293,11 @@ export default function PendingInputAlerts({ navigate }: { navigate: NavigateFun
                 )}
               </p>
               <p className="mt-1.5 text-sm text-foreground">{summary.action}</p>
+              {item.stale && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                  {t('inputAlert.staleNote', { defaultValue: 'The server restarted before this was answered, so the request itself has lapsed. "Redo it" asks the agent to do this step again (it will ask once more).' })}
+                </p>
+              )}
               {item.reason && item.reason !== summary.action && (
                 <p className="mt-1 line-clamp-3 text-xs italic text-muted-foreground" title={item.reason}>
                   {t('inputAlert.reason', { defaultValue: 'Agent: {{reason}}', reason: item.reason })}

@@ -1919,6 +1919,13 @@ export type SandboxCommandService = {
 //----------------- REMOTE RUN MODULE CONTRACTS ------------
 
 /**
+ * The pipeline role a runner serves (Phase 2 of docs/roadmap.md): `builder`
+ * compiles, `tester` tests. Read from LINKCLI_RUNNERS by the Remote Run config
+ * reader; shown by its routes and Claude tools.
+ */
+export type RemoteRunnerRole = 'builder' | 'tester';
+
+/**
  * One configured runner: a machine LinkCli syncs projects to and runs commands
  * on over ssh. Parsed from LINKCLI_RUNNERS by the Remote Run config reader and
  * used by its transport and job service.
@@ -1926,6 +1933,8 @@ export type SandboxCommandService = {
 export type RemoteRunner = {
   /** Short name Claude and the UI use to pick the runner. */
   name: string;
+  /** The role it serves, or null for a general-purpose runner. */
+  role: RemoteRunnerRole | null;
   /** ssh destination, `host` or `user@host`; the host may be an ~/.ssh/config alias. */
   destination: string;
   /** Absolute runner directory holding every synced project and the job folders. */
@@ -1960,8 +1969,21 @@ export type RemoteRunJob = {
   cancelRequested: boolean;
   sessionId: string | null;
   createdAt: string;
+  /** When it left the queue and began syncing the project; the sync ends at `startedAt`. */
+  syncStartedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /**
+   * The commit whose tree the runner gets (exported with git archive), or null
+   * when the job syncs the working folder as it is.
+   */
+  commit: string | null;
+  /** The build pipeline run this job is a step of (pipeline_submit), or null. */
+  pipelineId: string | null;
+  /** The step's name from the pipeline config ("build", "test"), or null. */
+  pipelineStep: string | null;
+  /** A job that must succeed first; when it ends otherwise this one is skipped. */
+  afterJobId: string | null;
 };
 
 /** The persistence contract the Remote Run service needs; remoteRunJobsDb implements it. */
@@ -1978,7 +2000,7 @@ export type RemoteRunJobStore = {
 
 /**
  * Who said something in a channel. A channel is one chat session seen as a
- * meeting room: the AI architect, the build and test roles, the human decider
+ * shared collaboration log: the AI architect, the build and test roles, the human decider
  * and the server itself all write into the same ordered log.
  */
 export type ChannelRole = 'architect' | 'builder' | 'tester' | 'decider' | 'system';
@@ -2023,4 +2045,9 @@ export type ChannelEventStore = {
   listLatest(channel: string, limit: number): ChannelEvent[];
   /** Deletes events older than the ISO time; returns how many went. */
   deleteOlderThan(isoTime: string): number;
+  /**
+   * Every `openKind` event (any channel) with no later event of `closingKinds`
+   * sharing its channel and correlation id, oldest first.
+   */
+  listUnclosed(openKind: string, closingKinds: readonly string[]): ChannelEvent[];
 };

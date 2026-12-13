@@ -1,4 +1,4 @@
-import type { ChannelEventInput, NormalizedMessage, RealtimeClientConnection } from '@/shared/types.js';
+import type { ChannelEvent, ChannelEventInput, NormalizedMessage, RealtimeClientConnection } from '@/shared/types.js';
 import { WS_OPEN_STATE, broadcastToConnectedClients } from '@/modules/websocket/services/websocket-state.service.js';
 
 /**
@@ -39,6 +39,12 @@ export type PendingInput = {
    */
   reason: string | null;
   createdAt: string;
+  /**
+   * True for a request a previous server process recorded but never saw
+   * answered: the run that asked is gone, so answering "allow" starts a new
+   * turn asking the agent to redo the step (see `takeStaleInput`).
+   */
+  stale?: boolean;
 };
 
 /** The reason is cut to its last this-many characters; its end is what leads into the call. */
@@ -160,6 +166,60 @@ function record(item: PendingInput, kind: string, fromRole: ChannelEventInput['f
   });
 }
 
+/** The channel kinds of a request, and the kinds that close one. */
+export const INPUT_REQUESTED_KIND = 'input.requested';
+export const INPUT_CLOSING_KINDS = ['input.answered', 'input.cancelled'] as const;
+
+/**
+ * Server startup: waiting requests live only in memory, so the ones a
+ * previous process recorded but never saw answered would silently vanish.
+ * They are put back as stale entries, so pages still pop them up and the user
+ * decides: allowing one asks the agent (in a new turn) to redo the step,
+ * denying it just records the answer. Returns how many were restored.
+ */
+export function restoreInputsLeftOpen(openRequests: readonly ChannelEvent[]): number {
+  let restored = 0;
+  for (const event of openRequests) {
+    const requestId = event.correlationId;
+    if (!requestId || pendingInputs.has(requestId)) continue;
+    const body = event.body;
+    pendingInputs.set(requestId, {
+      requestId,
+      sessionId: event.channel,
+      provider: typeof body.provider === 'string' ? body.provider : '',
+      toolName: typeof body.toolName === 'string' ? body.toolName : '',
+      input: body.input ?? null,
+      // Never sent back as updatedInput: a stale answer starts a new turn instead.
+      inputTruncated: true,
+      context: null,
+      reason: typeof body.reason === 'string' ? body.reason : null,
+      createdAt: event.ts,
+      stale: true,
+    });
+    restored += 1;
+  }
+  return restored;
+}
+
+/**
+ * Used by the chat websocket's permission handler: when the answered request
+ * is stale (its run died with the previous process), removes it, tells every
+ * page, and returns it so the caller can start the retry turn. Null for a
+ * live request, which its runtime resolves as usual.
+ */
+export function takeStaleInput(requestId: string): PendingInput | null {
+  const item = pendingInputs.get(requestId);
+  if (!item?.stale) return null;
+  pendingInputs.delete(requestId);
+  broadcastToConnectedClients(frame('input_cleared', { requestId, sessionId: item.sessionId }));
+  return item;
+}
+
+/** Records whether the retry turn for an allowed stale request could start. */
+export function recordStaleRetry(item: PendingInput, result: { started: boolean; error: string | null }): void {
+  record(item, 'input.retried', 'system', { started: result.started, error: result.error });
+}
+
 /** Who answered a request, as far as the server can tell. */
 export type PermissionAnswerer = {
   /** The signed-in user's name, when known. */
@@ -175,7 +235,7 @@ export type PermissionAnswerer = {
  */
 export function recordPermissionAnswer(
   requestId: string,
-  decision: { allow: boolean; message?: string; rememberEntry?: unknown; updatedInput?: unknown },
+  decision: { allow: boolean; message?: string; reason?: string; rememberEntry?: unknown; updatedInput?: unknown },
   answeredBy: PermissionAnswerer,
 ): void {
   const item = pendingInputs.get(requestId);
@@ -188,6 +248,7 @@ export function recordPermissionAnswer(
   record(item, 'input.answered', 'decider', {
     allow: decision.allow,
     message: decision.message ?? null,
+    reason: decision.reason ?? null,
     rememberEntry: decision.rememberEntry ?? null,
     answers: updated?.answers ?? null,
     input: item.input,
@@ -203,7 +264,8 @@ function frame(kind: string, body: Record<string, unknown>): string {
 function clearSession(sessionId: string): void {
   let cleared = false;
   for (const [requestId, item] of pendingInputs) {
-    if (item.sessionId === sessionId) {
+    // A stale request outlives runs: only the user's answer removes it.
+    if (item.sessionId === sessionId && !item.stale) {
       pendingInputs.delete(requestId);
       record(item, 'input.cancelled', 'system', { reason: 'run ended' });
       cleared = true;

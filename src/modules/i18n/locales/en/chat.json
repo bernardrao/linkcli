@@ -471,6 +471,9 @@
     "modelDeleteFailed": "Unable to delete this model.",
     "cancelEditing": "Cancel editing",
     "userDeniedTool": "User denied tool use",
+    "userDeniedToolWithReason": "User denied tool use: {{reason}}",
+    "denyWithReason": "Deny with reason…",
+    "denyReasonPlaceholder": "Why? The agent will see this (optional)",
     "showTokenUsage": "Show token usage",
     "fallbackCommands": {
       "models": "Browse available models for the active provider.",

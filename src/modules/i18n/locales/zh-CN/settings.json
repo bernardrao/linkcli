@@ -114,6 +114,7 @@
     "voice": "语音",
     "tasks": "任务",
     "browser": "浏览器",
+    "runners": "Runner",
     "notifications": "通知",
     "plugins": "插件",
     "about": "关于"
@@ -932,5 +933,39 @@
     "releases": "版本发布",
     "basedOn": "基于",
     "upstreamBase": "上游原始版本"
+  },
+  "runnersSettings": {
+    "serverKeyTitle": "服务端密钥",
+    "serverKeyDescription": "Runner 只接受这把密钥。安装脚本会把它写进 runner 用户的授权密钥；这里显示的不含任何机密。",
+    "loading": "加载中…",
+    "copy": "复制",
+    "scriptsHint": "把本服务器 {{dir}} 下的 runner 脚本（install-builder.sh、install-tester.sh、linkcli-runner-role.sh、linkcli-runner-setup.sh）复制到 runner 机器，然后在那里运行：",
+    "install": {
+      "builder": "Builder（编译；不带 AI）",
+      "tester": "Tester"
+    },
+    "installHint": "每条命令会创建该角色的用户（linkcli-builder / linkcli-tester）、/srv/linkcli 下的工作目录和授权密钥，最后打印一行以 linkcli-runner: 开头的注册信息，并保存为 .txt 文件。",
+    "addTitle": "添加 runner",
+    "addDescription": "粘贴安装脚本打印的那一行，或上传它保存的 .txt 文件。",
+    "registrationLabel": "Runner 注册信息",
+    "check": "检查",
+    "upload": "上传文件",
+    "add": "添加 runner",
+    "added": "已添加 {{name}}，立即可用，无需重启。",
+    "hostHint": "本服务器如何访问这台 runner（IP 或主机名）。脚本自动猜测，有误可在此修改。",
+    "fields": {
+      "name": "名称",
+      "role": "角色",
+      "user": "用户",
+      "root": "工作目录",
+      "hostKey": "主机密钥",
+      "host": "地址"
+    },
+    "listTitle": "Runner 列表",
+    "none": "还没有 runner。",
+    "default": "默认",
+    "remove": "移除",
+    "confirmRemove": "确认移除",
+    "fromServerSettings": "来自 /etc/default/linkcli"
   }
 }

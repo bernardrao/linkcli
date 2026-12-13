@@ -85,15 +85,20 @@ function RoleBadge({ role }: { role: ChannelRole }) {
   );
 }
 
-/** One line of a card: who wrote it, what it says, when and from which machine. */
+/**
+ * One entry of a card: who wrote it, when and from which machine on a header
+ * row, and what it says below at the card's full width (phones are narrow).
+ */
 function EventLine({ event, children }: { event: ChannelEvent; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-0.5 text-sm">
-      <RoleBadge role={event.fromRole} />
-      <span className="min-w-0 flex-1 break-words">{children}</span>
-      <span className="shrink-0 text-xs text-muted-foreground" title={`#${event.seq}`}>
-        {formatTime(event.ts)}{event.fromNode ? ` · ${event.fromNode}` : ''}
-      </span>
+    <div className="py-1 text-sm">
+      <div className="flex items-center gap-2">
+        <RoleBadge role={event.fromRole} />
+        <span className="ml-auto truncate text-xs text-muted-foreground" title={`#${event.seq}`}>
+          {formatTime(event.ts)}{event.fromNode ? ` · ${event.fromNode}` : ''}
+        </span>
+      </div>
+      <div className="mt-0.5 break-words">{children}</div>
     </div>
   );
 }
@@ -163,6 +168,8 @@ function InputCard({ group }: { group: EventGroup }) {
   const requested = find(group, 'input.requested');
   const answered = find(group, 'input.answered');
   const cancelled = find(group, 'input.cancelled');
+  // Allowed after a server restart: whether the new turn that redoes the step started.
+  const retried = find(group, 'input.retried');
   const first = requested ?? group.events[0];
   const toolName = text(first.body.toolName);
   const input = summarize(requested?.body.input ?? answered?.body.input);
@@ -186,7 +193,14 @@ function InputCard({ group }: { group: EventGroup }) {
             {answered.body.allow ? t('channel.allowed') : t('channel.denied')}
           </span>
           {` · ${t('channel.answeredBy', { user: text(answered.body.answeredBy) || '?', device: text(answered.body.device) || '?' })}`}
-          {text(answered.body.message) && <span className="block text-xs text-muted-foreground">{text(answered.body.message)}</span>}
+          {text(answered.body.reason) && <span className="block text-xs text-muted-foreground">{t('channel.reasonLabel', { reason: text(answered.body.reason) })}</span>}
+        </EventLine>
+      )}
+      {retried && (
+        <EventLine event={retried}>
+          {retried.body.started
+            ? t('channel.retried')
+            : t('channel.retryFailed', { error: text(retried.body.error) || '?' })}
         </EventLine>
       )}
       {cancelled && <EventLine event={cancelled}>{t('channel.cancelled', { reason: text(cancelled.body.reason) })}</EventLine>}
@@ -222,7 +236,7 @@ type ChannelTimelineProps = {
 
 /**
  * Used by the project workspace's Channel tab: the selected session's channel
- * log as a meeting record — each Remote Run job and each permission request
+ * log as a collaboration record — each Remote Run job and each permission request
  * folded into one card, every line tagged with the role that wrote it, when,
  * and from which machine. Follows new events live.
  */

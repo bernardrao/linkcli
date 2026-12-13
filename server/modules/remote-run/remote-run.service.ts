@@ -31,6 +31,12 @@ export type RemoteRunServiceDependencies = {
   logDir: string;
   /** The project's own ignore lines (gitignore syntax) from the File Tree settings. */
   getProjectIgnorePatterns(projectPath: string): string[];
+  /**
+   * Writes a commit's tree (the project's part of it) into a fresh local
+   * folder for a job that runs a commit rather than the working folder.
+   * `cleanup` removes the folder once the sync is done.
+   */
+  exportCommit?(projectPath: string, commit: string): Promise<{ dir: string; cleanup(): Promise<void> }>;
   logger?: Pick<Console, 'warn' | 'error'>;
   now?: () => Date;
   /** Delay between log polls of a running job. */
@@ -44,6 +50,12 @@ export type SubmitJobInput = {
   projectPath: string;
   runnerName?: string | null;
   sessionId?: string | null;
+  /** Run this commit's tree instead of the working folder (needs `exportCommit`). */
+  commit?: string | null;
+  pipelineId?: string | null;
+  pipelineStep?: string | null;
+  /** Start only after this job succeeded; skipped when it ends any other way. */
+  afterJobId?: string | null;
 };
 
 export type JobLogSlice = {
@@ -71,17 +83,27 @@ export function isTerminalJob(job: Pick<RemoteRunJob, 'status'>): boolean {
  * rsync filter rules for a sync. rsync takes the first matching rule while
  * gitignore lets the last line win, so the project's lines are reversed and
  * placed before the per-directory .gitignore files they override.
+ *
+ * With `receiverOnly` (a commit export, which holds exactly the tracked files)
+ * nothing is held back from sending; the rules only protect ignored paths on
+ * the runner (dependencies, build output) from --delete. rsync does not know
+ * gitignore's `!` re-includes inside .gitignore files, so filtering the sender
+ * there would drop tracked files such as a re-included `tasks.json`.
  */
-export function buildSyncFilterRules(projectIgnorePatterns: string[]): string[] {
+export function buildSyncFilterRules(
+  projectIgnorePatterns: string[],
+  options?: { receiverOnly?: boolean },
+): string[] {
+  const side = options?.receiverOnly ? 'r' : '';
   const projectRules = [...projectIgnorePatterns]
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
     .reverse()
-    .map((line) => (line.startsWith('!') ? `+ ${line.slice(1)}` : `- ${line}`));
+    .map((line) => (line.startsWith('!') ? `+${side} ${line.slice(1)}` : `-${side} ${line}`));
   return [
-    ...ALWAYS_EXCLUDED.map((pattern) => `- ${pattern}`),
+    ...ALWAYS_EXCLUDED.map((pattern) => `-${side} ${pattern}`),
     ...projectRules,
-    ':- .gitignore',
+    `:-${side} .gitignore`,
   ];
 }
 
@@ -149,7 +171,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => {
  * production instance; tests create their own with a fake transport and store.
  */
 export function createRemoteRunService(dependencies: RemoteRunServiceDependencies) {
-  const { config, transport, store, logDir } = dependencies;
+  const { transport, store, logDir } = dependencies;
+  // Replaced as a whole when runners are added or removed on the settings page.
+  let runnerList: Pick<RemoteRunConfig, 'runners' | 'defaultRunner'> = {
+    runners: dependencies.config.runners,
+    defaultRunner: dependencies.config.defaultRunner,
+  };
   const logger = dependencies.logger ?? console;
   const now = dependencies.now ?? (() => new Date());
   const pollIntervalMs = dependencies.pollIntervalMs ?? 1500;
@@ -166,7 +193,7 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
 
   const laneKey = (job: RemoteRunJob) => `${job.runner}\u0000${job.remoteDir}`;
   const logPath = (jobId: string) => path.join(logDir, `${jobId}.log`);
-  const findRunner = (name: string): RemoteRunner | undefined => config.runners.find((runner) => runner.name === name);
+  const findRunner = (name: string): RemoteRunner | undefined => runnerList.runners.find((runner) => runner.name === name);
 
   function notify(job: RemoteRunJob): void {
     for (const listener of listeners) {
@@ -217,7 +244,8 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       if (current.cancelRequested) {
         return finish(job.jobId, { status: 'cancelled' });
       }
-      update(job.jobId, { status: 'syncing' });
+      // The first attempt marks the end of the queue wait; retries after a drop keep it.
+      update(job.jobId, { status: 'syncing', ...(current.syncStartedAt ? {} : { syncStartedAt: now().toISOString() }) });
 
       const prepared = await transport.runScript(runner, `mkdir -p ${shellQuote(job.remoteDir)} ${shellQuote(jobDir)}`);
       if (isConnectionFailure(prepared.exitCode, 'ssh')) {
@@ -229,16 +257,37 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
         return finish(job.jobId, { status: 'failed', error: `Could not prepare the runner folder: ${prepared.stderr || `exit ${prepared.exitCode}`}` });
       }
 
+      // A commit job sends that commit's tree; --delete then makes the runner
+      // folder match it, apart from ignored paths (dependencies, build output).
+      let source: { dir: string; cleanup(): Promise<void> } | null = null;
+      if (job.commit) {
+        if (!dependencies.exportCommit) {
+          return finish(job.jobId, { status: 'failed', error: 'This server cannot export commits' });
+        }
+        try {
+          source = await dependencies.exportCommit(job.projectPath, job.commit);
+        } catch (error) {
+          return finish(job.jobId, { status: 'failed', error: `Could not export commit ${job.commit}: ${error instanceof Error ? error.message : String(error)}` });
+        }
+      }
       const controller = new AbortController();
       abortControllers.set(job.jobId, controller);
-      const synced = await transport.syncProject(
-        runner,
-        job.projectPath,
-        job.remoteDir,
-        buildSyncFilterRules(dependencies.getProjectIgnorePatterns(job.projectPath)),
-        controller.signal,
-      );
-      abortControllers.delete(job.jobId);
+      let synced: Awaited<ReturnType<RunnerTransport['syncProject']>>;
+      try {
+        synced = await transport.syncProject(
+          runner,
+          source ? source.dir : job.projectPath,
+          job.remoteDir,
+          buildSyncFilterRules(dependencies.getProjectIgnorePatterns(job.projectPath), {
+            receiverOnly: Boolean(source),
+          }),
+          controller.signal,
+          source ? { compareContent: true } : undefined,
+        );
+      } finally {
+        abortControllers.delete(job.jobId);
+        await source?.cleanup().catch(() => undefined);
+      }
       if (store.get(job.jobId)?.cancelRequested) {
         return finish(job.jobId, { status: 'cancelled' });
       }
@@ -332,12 +381,38 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
     }
   }
 
-  /** Starts every queued job whose runner folder is free. */
+  /**
+   * For a job that waits on another: 'wait' until that one ends, 'go' once it
+   * succeeded, or the reason to skip it.
+   */
+  function prerequisite(job: RemoteRunJob): 'go' | 'wait' | { skip: string } {
+    if (!job.afterJobId) return 'go';
+    const before = store.get(job.afterJobId);
+    if (!before) return { skip: `the job it waits for (${job.afterJobId}) no longer exists` };
+    if (!isTerminalJob(before)) return 'wait';
+    if (before.status === 'succeeded') return 'go';
+    return { skip: `${before.pipelineStep ? `step "${before.pipelineStep}"` : `job ${before.jobId}`} ${before.status}` };
+  }
+
+  /** Starts every queued job whose runner folder is free and whose prerequisite succeeded. */
   function pump(): void {
     if (stopped) return;
+    // Lanes with an earlier job still waiting on a prerequisite: later jobs keep their place behind it.
+    const heldLanes = new Set<string>();
     for (const job of store.listUnfinished()) {
       const lane = laneKey(job);
-      if (busyLanes.has(lane)) continue;
+      if (busyLanes.has(lane) || heldLanes.has(lane)) continue;
+      if (job.status === 'queued' && !activeJobIds.has(job.jobId)) {
+        const ready = prerequisite(job);
+        if (ready === 'wait') {
+          heldLanes.add(lane);
+          continue;
+        }
+        if (ready !== 'go') {
+          finish(job.jobId, { status: 'cancelled', error: `Skipped: ${ready.skip}` });
+          continue;
+        }
+      }
       busyLanes.add(lane);
       activeJobIds.add(job.jobId);
       runJob(job)
@@ -360,12 +435,21 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
   return {
     /** Configured runners and the default, for the tools' descriptions and the UI. */
     getRunners() {
-      return { runners: config.runners, defaultRunner: config.defaultRunner };
+      return { runners: runnerList.runners, defaultRunner: runnerList.defaultRunner };
+    },
+
+    /**
+     * Swaps in a new runner list (the settings page added or removed one).
+     * Queued jobs whose runner is gone fail when their turn comes; a job
+     * already running keeps following the runner it started on.
+     */
+    replaceRunners(runners: RemoteRunner[], defaultRunner: string | null): void {
+      runnerList = { runners, defaultRunner };
     },
 
     /** True when at least one runner is configured. */
     isEnabled(): boolean {
-      return config.runners.length > 0;
+      return runnerList.runners.length > 0;
     },
 
     /** Picks up jobs a previous server process left queued or running. */
@@ -388,10 +472,10 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       if (!path.isAbsolute(input.projectPath) || path.resolve(input.projectPath) === '/') {
         throw new Error('Remote Run needs an absolute project folder');
       }
-      const runnerName = input.runnerName || config.defaultRunner;
+      const runnerName = input.runnerName || runnerList.defaultRunner;
       const runner = runnerName ? findRunner(runnerName) : undefined;
       if (!runner) {
-        const known = config.runners.map((entry) => entry.name).join(', ') || 'none';
+        const known = runnerList.runners.map((entry) => entry.name).join(', ') || 'none';
         throw new Error(`Unknown runner "${runnerName ?? ''}" (configured: ${known})`);
       }
       const projectPath = path.resolve(input.projectPath);
@@ -409,8 +493,13 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
         cancelRequested: false,
         sessionId: input.sessionId ?? null,
         createdAt: now().toISOString(),
+        syncStartedAt: null,
         startedAt: null,
         finishedAt: null,
+        commit: input.commit ?? null,
+        pipelineId: input.pipelineId ?? null,
+        pipelineStep: input.pipelineStep ?? null,
+        afterJobId: input.afterJobId ?? null,
       };
       // Inserted without awaiting anything first, so jobs keep submission order.
       store.insert(job);
@@ -469,7 +558,10 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       if (isTerminalJob(job)) return job;
       // Not picked up by a worker yet: nothing has reached the runner.
       if (!activeJobIds.has(jobId)) {
-        return finish(jobId, { status: 'cancelled', cancelRequested: true });
+        const cancelled = finish(jobId, { status: 'cancelled', cancelRequested: true });
+        // Jobs waiting on this one are skipped now rather than on the next pump.
+        pump();
+        return cancelled;
       }
       const updated = update(jobId, { cancelRequested: true });
       abortControllers.get(jobId)?.abort();

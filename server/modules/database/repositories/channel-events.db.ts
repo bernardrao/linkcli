@@ -74,6 +74,26 @@ export const channelEventsDb: ChannelEventStore = {
     return rows.reverse().map(toEvent);
   },
 
+  listUnclosed(openKind, closingKinds) {
+    if (closingKinds.length === 0) return [];
+    const placeholders = closingKinds.map(() => '?').join(', ');
+    const rows = getConnection()
+      .prepare(`
+        SELECT * FROM channel_events AS opened
+        WHERE opened.kind = ? AND opened.correlation_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM channel_events AS closed
+            WHERE closed.channel = opened.channel
+              AND closed.correlation_id = opened.correlation_id
+              AND closed.seq > opened.seq
+              AND closed.kind IN (${placeholders})
+          )
+        ORDER BY opened.ts ASC
+      `)
+      .all(openKind, ...closingKinds) as EventRow[];
+    return rows.map(toEvent);
+  },
+
   deleteOlderThan(isoTime) {
     return getConnection().prepare('DELETE FROM channel_events WHERE ts < ?').run(isoTime).changes;
   },

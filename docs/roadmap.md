@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | 架构师 | AI（la25 上的 Claude 会话） | 需求、决策者的反馈 | 一个 git 提交 | 改代码、提交 | 自己编译、自己测试、自己宣布通过 |
 | 编译 | 高性能主机上的"编译"身份 | 提交号 | 构建产物 + 构建日志 | 检出指定提交并编译 | 改源码、推送代码 |
-| 测试 | 高性能主机上的"测试"身份 | 提交号 + 构建产物 | 测试报告 | 运行测试；以后由 AI 独立判断结果 | 改被测代码 |
+| 测试 | 高性能主机上的"测试"身份 | 构建产物（按项目设置，可附带只读源码，见 D7） | 测试报告 | 运行测试；以后由 AI 独立判断结果 | 改被测代码；默认看不到源码 |
 | 决策者 | 人（网页 / iPad） | 改动、构建结果、测试报告 | 批准（合并 / 发布）或打回 | 最终拍板 | — |
 
 **核心是职责分离**：写代码的一方不能自己判定代码合格，结论来自另外的角色。
@@ -49,24 +49,37 @@
   - 代码不走邮筒，走 git（按提交号检出）。
   - 小的日志和报告可以直接写进 channel 消息。
 
+## 已定决策（2026-12-13）
+
+- **D7 各角色能看到什么**：
+  - 编译：拿源码。最终用 git 按提交号检出；在那之前沿用现在的工作目录同步。
+  - 测试：最终**看不到源码**，只收编译身份 outbox 里的产物（C++ 这类项目交给测试的就是编译好的程序）。按项目设一个选项"测试可只读看到同一提交的源码"，给测试文件和源码放在一起的项目（如 `npm test`）用；只读挂载，改不了。
+  - 过渡期测试暂时也同步整个工作目录，可以接受，到"按提交执行"和邮筒做完时去掉。
+  - 以后编译和测试拆到两台机器上，两者之间只经 la25 中转产物（D6），不直接互通。
+- **D8 过渡期限制**：Claude 的 `remote_run` 不能用带角色（编译、测试）的 runner，只能用普通 runner；带角色的 runner 只由你在 Runner 页签手动执行。只配了带角色的 runner 时，Claude 就没有 `remote_run` 工具。流水线（`pipeline_submit`）做好后由它来用这两个身份。
+
 ---
 
 ## 阶段 1：channel 事件记录
 
 **目标**：每个会话都有一份追加写入、能回放的事件记录，这是角色之间交接的载体。执行路径暂时不变。
 
-**任务清单**
-- [ ] 数据库迁移：新增 `channel_events` 表。
+**任务清单**（已完成，提交 `292c456c`）
+- [x] 数据库迁移：新增 `channel_events` 表。
   - 字段：`channel`、`seq`（每个 channel 内递增）、`id`、`ts`、`from_node`、`from_role`（architect / builder / tester / decider / system）、`kind`、`correlation_id`、`body`（JSON）。
   - 主键是 `(channel, seq)`。
-- [ ] 后端新增 channel 模块（按 backend-module-standards），提供 `append`、`read(afterSeq)`，以及向在线页面推送新事件。
-- [ ] remote-run 在每个环节写事件：`job.requested` / `job.approved` / `job.denied` / `job.started` / `job.output` / `job.finished`。`correlation_id` 用任务 id。
-- [ ] 确认请求和回答也写进 channel（`input.requested` / `input.answered`）。
-- [ ] 保留时长、输出分段大小上限可以配置。
-- [ ] 前端加一个"会议室记录"时间线视图，同一次执行折叠成一组，并按角色着色。
-- [ ] 测试：顺序正确；重启后 seq 能接上；remote-run 的完整生命周期都有记录。
+- [x] 后端新增 channel 模块（按 backend-module-standards），提供 `append`、`read(afterSeq)`，以及向在线页面推送新事件。
+- [x] remote-run 在每个环节写事件，`correlation_id` 用任务 id。实际做法与原计划的差别：
+  - 只有 `job.requested` / `job.started` / `job.finished` 三种。批准信息（谁、哪台设备、何时）附在 `job.requested` 里，关联到对应的 `input.answered`；被拒绝的请求不会产生任务，只记 `input.answered`。
+  - 没有分段的 `job.output`；`job.finished` 带输出的最后 4 KB。
+- [x] 确认请求和回答也写进 channel（`input.requested` / `input.answered` / `input.cancelled`），带上回答的设备。
+- [x] 保留时长（`LINKCLI_CHANNEL_RETENTION_DAYS`，默认 180 天）和单条事件大小上限（`LINKCLI_CHANNEL_EVENT_MAX_KB`，默认 64）可以配置。
+- [x] 前端加一个"协作记录"时间线视图，同一次执行折叠成一组，并按角色着色。
+- [x] 测试：顺序正确；重启后 seq 能接上；remote-run 的完整生命周期都有记录。
 
 **完成标准**：在 iPad 上批准一次 `remote_run`，重启服务后，仍然能看到从请求到结果的完整时间线。
+
+**验收状态（2026-12-13）**：权限请求和回答的记录已在手机上看到。远程任务那部分要有 runner 才能真机验证；目前没有配置 runner，现在的 runner 安装脚本只支持一个身份，所以决定不临时部署，等阶段 2 的多身份安装脚本完成后，在家里的高性能主机上首次部署时一起验收。
 
 ---
 
@@ -77,23 +90,30 @@
 **任务清单**
 
 *身份和机器*
-- [ ] runner 安装脚本支持一台机器装多个用户：每个用户一份安装状态，替代共用的 `/etc/linkcli-runner/runner.conf`；每个用户有自己的工作目录。
-- [ ] runner 配置里加上角色：每个 runner 条目标明 `role=builder` 或 `role=tester`。
+- [x] runner 安装脚本支持一台机器装多个用户：每个用户一份安装状态（`/etc/linkcli-runner/users/<用户>.conf`），替代共用的 `runner.conf`；每个用户有自己的工作目录、沙箱入口、bwrap 副本、sshd 规则和防火墙表，工作目录互相不能重叠。`linkcli-runner-kit --role builder --role tester` 一次生成两个身份。旧的单用户安装下次 install 时自动迁移。（脚本未在真机上跑过，首次部署时验证。）
+- [x] runner 配置里加上角色：条目写成 `名称:builder=用户@主机:/目录`（或 `:tester`），不写角色仍是普通 runner。目前只记录和显示角色，按角色限制在 `pipeline_submit` 那一项再做。
+- [x] 过渡期限制（D8）：`remote_run` 只用普通 runner，拒绝带角色的 runner，并告诉 Claude 改用 Runner 页签。
+- [x] Runner 页签显示任务在哪个阶段、用了多久（排队 / 同步 / 执行），结束后按这三段拆分总时间。
+- [x] 每个角色一个安装脚本（`install-builder.sh` / `install-tester.sh`，建用户、工作目录、授权密钥），装完打印一行注册信息（含 runner 的主机密钥）；在「设置 → Runner」粘贴或上传即可添加，服务端钉住主机密钥、存进 `runners.json`，不用 sudo、不用重启。服务端密钥由服务用户自己生成并在同一页显示。（未在真机上跑过，首次部署时验证。）
 
 *交接：提交号替代工作目录*
-- [ ] 新增"按提交执行"：runner 从 git 远端（或由 la25 推送的 bundle）检出**指定提交**，不再用 rsync 同步工作目录。
-- [ ] 每次执行在 channel 里记录提交号；产物记录 sha256。
+- [x] 新增"按提交执行"（第一版）：la25 用 `git archive` 把**指定提交**里属于项目的部分导出到临时目录，再 rsync 到 runner，所以未提交的改动和未跟踪的文件不会过去。按内容比较（`rsync -c`，不带 `-t`），没变的文件在 runner 上保留原来的修改时间，C++ 增量编译不会被打成全量。以后再换成 runner 从 git 远端或 bundle 检出。导出的就是已跟踪的文件，所以同步时忽略规则（`.gitignore`、项目忽略项）只在 runner 一端生效：保护 `node_modules`、构建产物不被 `--delete` 删掉，但不再拦发送（rsync 不认 `.gitignore` 里的 `!` 重新包含，否则会漏掉已提交的文件）。2026-12-13 在 bkk156 上首次跑通 build → test（本项目，提交 `1472e8da`）。已知限制：子模块不会导出（确认卡片和结果里会列出这些空目录作为警告），LFS 文件只有指针，标了 `export-ignore` 的路径会被跳过。另外，在 Runner 页签上对同一个编译身份手动跑任务时，同步会带 `-t`，可能把源文件改回比目标文件更旧的时间，`make` 就不会重新编译；手动跑过之后，流水线最好做一次干净构建。
+- [ ] 每次执行在 channel 里记录提交号（已做：流水线步骤的 job 事件带 `pipeline.commit`）；产物记录 sha256（未做）。
 - [ ] 邮筒（D6）：每个身份的工作目录下建 `mailbox/outbox/` 和 `mailbox/inbox/`。
   - 流水线步骤结束后，只把 outbox 里的文件 rsync 出去，并在 channel 里记一条 `mail.sent`（文件名、大小、sha256、发件角色、收件角色）。
   - 收件方从 inbox 取文件，校验哈希一致后才使用。
   - rsync 的源和目标都限定在邮筒路径内，由服务端校验，拒绝 `..` 和符号链接。
   - 设大小上限。
 - [ ] 产物流转：编译身份的 outbox → 测试身份的 inbox；测试报告和需要你看的产物 → la25 的 inbox。
+- [ ] 测试身份不再同步工作目录（D7）：默认只收产物；项目选项打开时，额外拿同一提交的源码，在沙箱里只读挂载。
 
 *流水线定义*
-- [ ] 项目里放一个流水线配置文件（例如 `.linkcli/pipeline.yml`），写明 build、test、package 三个命名任务，以及各自归哪个角色执行。
-- [ ] 新增 MCP 工具 `pipeline_submit(commit)`：架构师只能用这个工具发起流水线，不能直接在编译或测试身份上跑任意命令。
-- [ ] 流水线由中枢按顺序推进：编译成功才进入测试，测试完成后进入"等待决策"。
+- [x] 项目里放流水线配置文件 `.linkcli/pipeline.json`（JSON，不用新增依赖），按顺序列出步骤，每步写名称、角色和命令，可以指定 runner：
+  `{"steps":[{"name":"build","role":"builder","run":"make -j8"},{"name":"test","role":"tester","run":"make test"}]}`。
+  配置从**提交里**读，不从工作目录读，所以一次运行完全由提交号决定。
+- [x] 新增 MCP 工具 `pipeline_submit(commit)` 和 `pipeline_status(pipeline_id)`：带角色的 runner 只有通过它才能用。提交号必须是完整的 id（确认时和执行时都解析成同一个提交）。确认卡片的工具输入里列出每一步的 runner 和命令（`describeRemoteRunToolForApproval`），批准的就是这些命令。只有带角色的 runner 时也会挂上这两个工具（D8 时不会）。
+- [x] 流水线由中枢按顺序推进：每一步是一个普通 job，记下前置 job（`after_job_id`）。前一步成功后才开始，失败或取消时，后面的步骤记为"已跳过"，不会碰 runner。顺序存在 job 表里，服务重启后照样接着跑。Runner 页签上显示"步骤 @ 提交"。
+- [ ] 测试完成后进入"等待决策"（跟决策卡片一起做）。
 
 *结论消息*
 - [ ] 统一几类结论消息的格式：

@@ -1,4 +1,4 @@
-import type { RemoteRunner } from '@/shared/types.js';
+import type { RemoteRunner, RemoteRunnerRole } from '@/shared/types.js';
 
 /**
  * Runner configuration, read from the environment. In the packaged service the
@@ -10,7 +10,11 @@ import type { RemoteRunner } from '@/shared/types.js';
  *
  * Several runners are separated by commas or whitespace. Each entry is
  * `name=[user@]host:/absolute/root`; the host may be an alias from ~/.ssh/config
- * (which also supplies ports, jump hosts and so on).
+ * (which also supplies ports, jump hosts and so on). A runner that serves one
+ * role of the pipeline names it after its name, `name:role=...`, e.g.
+ *
+ *   LINKCLI_RUNNERS="homepc-builder:builder=linkcli-builder@100.64.0.156:/srv/linkcli/builder,
+ *                    homepc-tester:tester=linkcli-tester@100.64.0.156:/srv/linkcli/tester"
  */
 
 export type RemoteRunConfig = {
@@ -23,6 +27,7 @@ export type RemoteRunConfig = {
 };
 
 const RUNNER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const RUNNER_ROLES: readonly RemoteRunnerRole[] = ['builder', 'tester'];
 // No whitespace, quotes, shell metacharacters or a leading dash (an ssh option).
 const DESTINATION_PATTERN = /^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SAFE_PATH_PATTERN = /^\/[A-Za-z0-9._/+-]*$/;
@@ -34,19 +39,28 @@ function isSafeAbsolutePath(candidate: string): boolean {
   return segments.length > 0 && !segments.some((segment) => segment === '.' || segment === '..');
 }
 
-function parseRunnerEntry(entry: string): RemoteRunner | string {
+/**
+ * One `name[:role]=[user@]host:/root` entry: the runner, or why it was refused.
+ * Also used by the runner registration so page-added runners obey the same rules.
+ */
+export function parseRunnerEntry(entry: string): RemoteRunner | string {
   const equalsAt = entry.indexOf('=');
   if (equalsAt <= 0) return `"${entry}": expected name=[user@]host:/path`;
-  const name = entry.slice(0, equalsAt);
+  const label = entry.slice(0, equalsAt);
   const target = entry.slice(equalsAt + 1);
+  const colonInLabel = label.indexOf(':');
+  const name = colonInLabel < 0 ? label : label.slice(0, colonInLabel);
+  const roleText = colonInLabel < 0 ? null : label.slice(colonInLabel + 1);
   if (!RUNNER_NAME_PATTERN.test(name)) return `"${entry}": invalid runner name`;
+  const role = RUNNER_ROLES.find((candidate) => candidate === roleText) ?? null;
+  if (roleText !== null && role === null) return `"${entry}": unknown role "${roleText}" (expected ${RUNNER_ROLES.join(' or ')})`;
   const colonAt = target.indexOf(':');
   if (colonAt <= 0) return `"${entry}": expected [user@]host:/path after "="`;
   const destination = target.slice(0, colonAt);
   const root = target.slice(colonAt + 1).replace(/\/+$/, '');
   if (!DESTINATION_PATTERN.test(destination)) return `"${entry}": invalid ssh destination`;
   if (!isSafeAbsolutePath(root)) return `"${entry}": the runner directory must be an absolute path below / without spaces or ".."`;
-  return { name, destination, root };
+  return { name, role, destination, root };
 }
 
 /** Reads the runner settings; an unset LINKCLI_RUNNERS yields no runners (the feature is off). */

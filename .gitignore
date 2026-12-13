@@ -15,6 +15,9 @@ dist-ssr/
 build/
 out/
 
+# Stray local databases (e.g. a test run without DATABASE_PATH)
+/database/
+
 # Environment variables
 .env
 .env.local

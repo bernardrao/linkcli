@@ -209,6 +209,42 @@ test('deny and allow once send their answers', () => {
   assert.equal(alertCount(), 0);
 });
 
+test('deny with a reason sends the reason to the agent and the log', () => {
+  render(app());
+  emit({ kind: 'input_pending', requestId: 'r1', sessionId: 's1', provider: 'claude', toolName: 'Bash', input: { command: 'rm -rf build' }, inputTruncated: false });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deny with reason…' }));
+  // The answer buttons give way to the reason box until it is cancelled or sent.
+  assert.equal(screen.queryByRole('button', { name: 'Allow once' }), null);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Deny with reason…' }));
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '  use make clean  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+  const [[message]] = sendMessage.mock.calls;
+  assert.deepEqual([message.allow, message.reason, message.message], [false, 'use make clean', 'User denied tool use: use make clean']);
+  assert.equal(alertCount(), 0);
+});
+
+test('a request left over from before a restart pops up even in its own chat, and "Redo it" allows it', () => {
+  mainState.activeTab = 'chat';
+  render(app());
+  // A live request of the viewed chat is left to the chat's own approval bar...
+  emit({ kind: 'input_pending', requestId: 'live', sessionId: 's1', provider: 'claude', toolName: 'Bash', input: { command: 'ls' }, inputTruncated: false });
+  assert.equal(alertCount(), 0);
+  // ...but a stale one is not in that bar, so it pops up here.
+  emit({ kind: 'input_pending', requestId: 'r1', sessionId: 's1', provider: 'claude', toolName: 'Bash', input: { command: 'npm test' }, inputTruncated: true, stale: true });
+  assert.equal(alertCount(), 1);
+  assert.ok(screen.getByText(/server restarted before this was answered/));
+  assert.equal(screen.queryByRole('button', { name: 'Allow once' }), null);
+  assert.equal(screen.queryByRole('button', { name: 'Always allow' }), null);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Redo it' }));
+  const [[message]] = sendMessage.mock.calls;
+  assert.deepEqual([message.requestId, message.allow], ['r1', true]);
+  assert.equal(alertCount(), 0);
+});
+
 test('OpenCode\'s "Always allow" approves its own patterns', () => {
   render(app());
   emit({

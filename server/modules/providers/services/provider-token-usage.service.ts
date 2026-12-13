@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import Database from 'better-sqlite3';
 
-import { sessionsDb } from '@/modules/database/index.js';
+import { claudeContextWindowsDb, sessionsDb } from '@/modules/database/index.js';
 import type { AnyRecord } from '@/shared/types.js';
 import { AppError, getOpenCodeDatabasePath } from '@/shared/utils.js';
 
@@ -109,8 +109,10 @@ const defaultDependencies: ProviderTokenUsageServiceDependencies = {
  * model id at most, and an id cannot tell a 200K from a 1M variant, nor what a
  * self-hosted model behind ANTHROPIC_BASE_URL allows. Remembering the reported
  * value lets the history-derived usage show the same window the live counter
- * did. It is process memory on purpose: after a restart the counter falls back
- * to CONTEXT_WINDOW until the session's next turn reports again.
+ * did. This map is a cache in front of the claude_context_windows table, which
+ * keeps the value across restarts; a session that never reported one borrows
+ * the latest reported window (the model rarely changes), and only with none
+ * at all does the counter fall back to CONTEXT_WINDOW.
  */
 const reportedClaudeContextWindows = new Map<string, number>();
 
@@ -122,9 +124,17 @@ const MAX_REPORTED_CLAUDE_CONTEXT_WINDOWS = 1000;
  * a session's turn. Non-positive or non-numeric values are ignored so a build
  * that reports no window never overwrites one that did.
  */
-export function rememberClaudeContextWindow(providerSessionId: string, contextWindow: number): void {
+export function rememberClaudeContextWindow(providerSessionId: string, contextWindow: number, model: string | null = null): void {
   if (!providerSessionId || !Number.isFinite(contextWindow) || contextWindow <= 0) {
     return;
+  }
+  // Written only when it changed: the same value arrives with every turn.
+  if (reportedClaudeContextWindows.get(providerSessionId) !== contextWindow) {
+    try {
+      claudeContextWindowsDb.remember(providerSessionId, contextWindow, model);
+    } catch (error) {
+      console.warn('[token-usage] could not store the context window:', error);
+    }
   }
 
   // Re-insert so the most recently reported sessions are the last evicted.
@@ -139,12 +149,27 @@ export function rememberClaudeContextWindow(providerSessionId: string, contextWi
 }
 
 /**
- * Used by the Claude runtime provider (a resumed run starts from the window its
+ * Used by the Claude runtime provider (a run starts from the window its
  * session last reported), the Claude history reader, and this service's usage
- * lookup. Returns undefined when no run has reported a window for the session.
+ * lookup. A session that never reported one gets the latest window reported
+ * for `model` (or for any model); undefined only when nothing was ever reported.
  */
-export function getReportedClaudeContextWindow(providerSessionId: string | null | undefined): number | undefined {
-  return providerSessionId ? reportedClaudeContextWindows.get(providerSessionId) : undefined;
+export function getReportedClaudeContextWindow(providerSessionId: string | null | undefined, model?: string | null): number | undefined {
+  if (providerSessionId) {
+    const cached = reportedClaudeContextWindows.get(providerSessionId);
+    if (cached) return cached;
+  }
+  try {
+    const stored = providerSessionId ? claudeContextWindowsDb.getForSession(providerSessionId) : null;
+    if (stored && providerSessionId) {
+      reportedClaudeContextWindows.set(providerSessionId, stored);
+      return stored;
+    }
+    return claudeContextWindowsDb.getLatest(model) ?? undefined;
+  } catch {
+    // No database (some tests and tools): the caller falls back to CONTEXT_WINDOW.
+    return undefined;
+  }
 }
 
 function readUsageNumber(value: unknown): number {

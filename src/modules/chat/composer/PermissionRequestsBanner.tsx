@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlertIcon } from 'lucide-react';
 
@@ -9,6 +9,7 @@ import { getPermissionPanel, registerPermissionPanel } from '@/modules/chat/tool
 import { AskUserQuestionPanel } from '@/modules/chat/tools/InteractiveRenderers/AskUserQuestionPanel';
 import { McpElicitationPanel } from '@/modules/chat/tools/InteractiveRenderers/McpElicitationPanel';
 import { MCP_ELICITATION_TOOL_NAME } from '@/shared/constants';
+import { ReasonPrompt } from '@/shared/ui';
 import {
   Confirmation,
   ConfirmationAction,
@@ -26,7 +27,7 @@ type PermissionRequestsBannerProps = {
   providerLabel?: string;
   handlePermissionDecision: (
     requestIds: string | string[],
-    decision: { allow?: boolean; message?: string; rememberEntry?: string | null; updatedInput?: unknown },
+    decision: { allow?: boolean; message?: string; reason?: string; rememberEntry?: string | null; updatedInput?: unknown },
   ) => void;
   handleGrantToolPermission: (suggestion: { entry: string; toolName: string }) => { success: boolean };
 };
@@ -45,9 +46,52 @@ const PatternList = ({ patterns }: { patterns: string[] }) => (
   </span>
 );
 
+type PipelineStepShown = { step: string; runner: string; run: string };
+
+/**
+ * A pipeline_submit request as the server filled it in: the commit and each
+ * step's runner and command (or why it cannot run). Shown open, not behind
+ * "View tool input", since these commands are what the user approves.
+ */
+const readPipelineRequest = (toolName: string, input: unknown) => {
+  if (!toolName.endsWith('__pipeline_submit') || !input || typeof input !== 'object') return null;
+  const record = input as Record<string, unknown>;
+  const steps = Array.isArray(record.steps)
+    ? record.steps.filter((entry): entry is PipelineStepShown =>
+      Boolean(entry) && typeof entry === 'object' && typeof (entry as PipelineStepShown).run === 'string')
+    : [];
+  return {
+    commit: typeof record.commit === 'string' ? record.commit : '',
+    steps,
+    problem: typeof record.problem === 'string' ? record.problem : null,
+    omittedSubmodules: Array.isArray(record.omittedSubmodules)
+      ? record.omittedSubmodules.filter((entry): entry is string => typeof entry === 'string')
+      : [],
+  };
+};
+
+const PipelineRequest = ({ request }: { request: NonNullable<ReturnType<typeof readPipelineRequest>> }) => (
+  <div className="mt-1 space-y-0.5 text-xs text-muted-foreground" data-testid="pipeline-request">
+    <div>Commit <code className="rounded bg-muted px-1 py-0.5">{request.commit.slice(0, 12)}</code></div>
+    {request.problem && <div className="text-red-700 dark:text-red-300">{request.problem}</div>}
+    {request.omittedSubmodules.length > 0 && (
+      <div className="text-amber-700 dark:text-amber-300">
+        Submodules not sent (empty on the runners): {request.omittedSubmodules.join(', ')}
+      </div>
+    )}
+    {request.steps.map((step, index) => (
+      <div key={`${step.step}-${index}`} className="break-all">
+        {index + 1}. {step.step} @ {step.runner}: <code className="rounded bg-muted px-1 py-0.5 text-foreground">{step.run}</code>
+      </div>
+    ))}
+  </div>
+);
+
 /**
  * Rendered by chat's ChatComposer above the input to surface pending tool
- * permission requests and their allow/deny/remember actions.
+ * permission requests and their allow/deny/remember actions. "Deny with
+ * reason…" opens a box for a short note that goes back to the agent and into
+ * the collaboration log.
  *
  * A request whose context lists `always` patterns comes from a provider that
  * remembers approvals itself (OpenCode): "Always allow" answers just that
@@ -62,6 +106,13 @@ export default function PermissionRequestsBanner({
   handleGrantToolPermission,
 }: PermissionRequestsBannerProps) {
   const { t } = useTranslation();
+  // The request whose "Deny with reason" box is open, if any.
+  const [reasonForId, setReasonForId] = useState<string | null>(null);
+  const deny = (requestId: string, reason = '') => {
+    handlePermissionDecision(requestId, reason
+      ? { allow: false, reason, message: t('chat:misc.userDeniedToolWithReason', { defaultValue: 'User denied tool use: {{reason}}', reason }) }
+      : { allow: false, message: t('chat:misc.userDeniedTool') });
+  };
   // Filter out plan tool requests — they are handled inline by PlanDisplay
   const filteredRequests = pendingPermissionRequests.filter(
     (r) => r.toolName !== 'ExitPlanMode' && r.toolName !== 'exit_plan_mode'
@@ -87,6 +138,7 @@ export default function PermissionRequestsBanner({
         }
 
         const rawInput = formatToolInputForDisplay(request.input);
+        const pipelineRequest = readPipelineRequest(request.toolName, request.input);
         const alwaysPatterns = readContextPatterns(request.context, 'always');
         const requestedPatterns = readContextPatterns(request.context, 'patterns') ?? [];
         const permissionEntry = alwaysPatterns ? null : buildClaudeToolPermissionEntry(request.toolName, rawInput);
@@ -126,6 +178,7 @@ export default function PermissionRequestsBanner({
                       <PatternList patterns={alwaysPatterns} />
                     </div>
                   )}
+                  {pipelineRequest && <PipelineRequest request={pipelineRequest} />}
                   {permissionEntry && (
                     <div className="mt-1 text-xs text-muted-foreground">
                       Allow rule: <code className="rounded bg-muted px-1 py-0.5 text-xs">{permissionEntry}</code>
@@ -146,41 +199,52 @@ export default function PermissionRequestsBanner({
               </details>
             )}
 
-            <ConfirmationActions>
-              <ConfirmationAction
-                variant="outline"
-                onClick={() => handlePermissionDecision(request.requestId, { allow: false, message: t('chat:misc.userDeniedTool') })}
-              >
-                Deny
-              </ConfirmationAction>
-              {alwaysPatterns ? (
-                <ConfirmationAction
-                  variant="outline"
-                  onClick={() => handlePermissionDecision(request.requestId, { allow: true, rememberEntry: 'always' })}
-                >
-                  {t('chat:agentPrompts.alwaysAllow', { defaultValue: 'Always allow' })}
+            {reasonForId === request.requestId ? (
+              <ReasonPrompt
+                className="mt-2"
+                placeholder={t('chat:misc.denyReasonPlaceholder', { defaultValue: 'Why? The agent will see this (optional)' })}
+                confirmLabel="Deny"
+                cancelLabel={t('common:buttons.cancel', { defaultValue: 'Cancel' })}
+                onConfirm={(reason) => deny(request.requestId, reason)}
+                onCancel={() => setReasonForId(null)}
+              />
+            ) : (
+              <ConfirmationActions>
+                <ConfirmationAction variant="ghost" onClick={() => setReasonForId(request.requestId)}>
+                  {t('chat:misc.denyWithReason', { defaultValue: 'Deny with reason…' })}
                 </ConfirmationAction>
-              ) : (
-                <ConfirmationAction
-                  variant="outline"
-                  onClick={() => {
-                    if (permissionEntry && !alreadyAllowed) {
-                      handleGrantToolPermission({ entry: permissionEntry, toolName: request.toolName });
-                    }
-                    handlePermissionDecision(matchingRequestIds, { allow: true, rememberEntry: permissionEntry });
-                  }}
-                  disabled={!permissionEntry}
-                >
-                  {rememberLabel}
+                <ConfirmationAction variant="outline" onClick={() => deny(request.requestId)}>
+                  Deny
                 </ConfirmationAction>
-              )}
-              <ConfirmationAction
-                variant="default"
-                onClick={() => handlePermissionDecision(request.requestId, { allow: true })}
-              >
-                Allow once
-              </ConfirmationAction>
-            </ConfirmationActions>
+                {alwaysPatterns ? (
+                  <ConfirmationAction
+                    variant="outline"
+                    onClick={() => handlePermissionDecision(request.requestId, { allow: true, rememberEntry: 'always' })}
+                  >
+                    {t('chat:agentPrompts.alwaysAllow', { defaultValue: 'Always allow' })}
+                  </ConfirmationAction>
+                ) : (
+                  <ConfirmationAction
+                    variant="outline"
+                    onClick={() => {
+                      if (permissionEntry && !alreadyAllowed) {
+                        handleGrantToolPermission({ entry: permissionEntry, toolName: request.toolName });
+                      }
+                      handlePermissionDecision(matchingRequestIds, { allow: true, rememberEntry: permissionEntry });
+                    }}
+                    disabled={!permissionEntry}
+                  >
+                    {rememberLabel}
+                  </ConfirmationAction>
+                )}
+                <ConfirmationAction
+                  variant="default"
+                  onClick={() => handlePermissionDecision(request.requestId, { allow: true })}
+                >
+                  Allow once
+                </ConfirmationAction>
+              </ConfirmationActions>
+            )}
           </Confirmation>
         );
       })}

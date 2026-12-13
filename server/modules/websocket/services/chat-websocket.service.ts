@@ -32,7 +32,10 @@ import type {
 import { parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
 import {
   recordPermissionAnswer,
+  recordStaleRetry,
   sendPendingInputSnapshot,
+  takeStaleInput,
+  type PendingInput,
   type PermissionAnswerer,
 } from '@/modules/websocket/services/pending-input.service.js';
 
@@ -894,7 +897,27 @@ function handleChatSubscribe(
  * pending approval resolver (Claude is the only provider with interactive
  * approvals today, but the message is intentionally provider-neutral).
  */
-function handlePermissionResponse(data: AnyRecord, answeredBy: PermissionAnswerer, dependencies: ChatWebSocketDependencies): void {
+/** The turn that asks the agent to redo a step whose approval outlived its run. */
+function buildStaleRetryMessage(item: PendingInput): string {
+  const input = item.input && typeof item.input === 'object' ? item.input as Record<string, unknown> : {};
+  const detail = typeof input.command === 'string' ? input.command
+    : typeof input.file_path === 'string' ? input.file_path
+      : JSON.stringify(item.input ?? null);
+  const shown = detail.length > 2000 ? `${detail.slice(0, 2000)}…` : detail;
+  return [
+    `(LinkCli) Before the server restarted you asked to use ${item.toolName || 'a tool'}; that run ended before the user saw the request.`,
+    'The user has now allowed it. Redo that step (it will ask for approval again) and carry on from there:',
+    '',
+    shown,
+  ].join('\n');
+}
+
+function handlePermissionResponse(
+  data: AnyRecord,
+  answeredBy: PermissionAnswerer,
+  userId: string | number | null,
+  dependencies: ChatWebSocketDependencies,
+): void {
   if (typeof data.requestId !== 'string' || data.requestId.length === 0) {
     return;
   }
@@ -905,10 +928,24 @@ function handlePermissionResponse(data: AnyRecord, answeredBy: PermissionAnswere
     message: typeof data.message === 'string' ? data.message : undefined,
     rememberEntry: data.rememberEntry,
   };
+  // The user's own words when denying, kept for the collaboration log only (the
+  // agent already gets them inside `message`).
+  const reason = typeof data.reason === 'string' ? data.reason.trim().slice(0, 2000) : '';
   // The page knows its device better than its user agent does (iPad Safari says "Macintosh").
   const device = typeof data.device === 'string' && /^[\w .()-]{1,32}$/.test(data.device) ? data.device : answeredBy.device;
   // Recorded first: resolving clears the waiting request this looks up.
-  recordPermissionAnswer(data.requestId, decision, { ...answeredBy, device });
+  recordPermissionAnswer(data.requestId, { ...decision, reason: reason || undefined }, { ...answeredBy, device });
+  // A request restored after a restart has no run waiting on it: allowing it
+  // starts a new turn that redoes the step; denying it only needed recording.
+  const stale = takeStaleInput(data.requestId);
+  if (stale) {
+    if (decision.allow) {
+      void runDetachedChatTurn({ sessionId: stale.sessionId, userId, content: buildStaleRetryMessage(stale) }, dependencies)
+        .then((result) => recordStaleRetry(stale, result))
+        .catch((error: unknown) => recordStaleRetry(stale, { started: false, error: error instanceof Error ? error.message : String(error) }));
+    }
+    return;
+  }
   dependencies.runtime.resolveToolApproval(data.requestId, decision);
 }
 
@@ -1056,7 +1093,7 @@ export function handleChatConnection(
           handleChatSubscribe(ws, data, dependencies);
           return;
         case 'chat.permission-response':
-          handlePermissionResponse(data, answeredBy, dependencies);
+          handlePermissionResponse(data, answeredBy, userId, dependencies);
           return;
         case 'chat.ping':
           // The page's liveness probe. Browsers answer protocol pings without

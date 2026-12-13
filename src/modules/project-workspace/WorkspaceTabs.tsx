@@ -76,7 +76,7 @@ const RUNNER_TAB: BuiltInTab = {
   icon: Server,
 };
 
-// The session's channel log (the "meeting record"); every session has one.
+// The session's channel log (the "collaboration log"); every session has one.
 const CHANNEL_TAB: BuiltInTab = {
   kind: 'builtin',
   id: 'channel',

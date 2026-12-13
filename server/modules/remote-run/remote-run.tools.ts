@@ -1,11 +1,27 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 
+import {
+  findPipelineJobs,
+  isPipelineFinished,
+  planPipeline,
+  PIPELINE_CONFIG_FILE,
+  submitPipeline,
+  waitForPipeline,
+  type PipelineGit,
+} from '@/modules/remote-run/remote-run.pipeline.js';
 import { isTerminalJob, type RemoteRunService } from '@/modules/remote-run/remote-run.service.js';
-import type { RemoteRunJob } from '@/shared/types.js';
+import type { RemoteRunJob, RemoteRunner } from '@/shared/types.js';
 
 /** The MCP server name; Claude sees the tools as mcp__linkcli__remote_run etc. */
 export const REMOTE_RUN_MCP_SERVER_NAME = 'linkcli';
+
+/** The full tool name the approval prompt and the channel log know pipeline_submit by. */
+export const PIPELINE_SUBMIT_TOOL_NAME = `mcp__${REMOTE_RUN_MCP_SERVER_NAME}__pipeline_submit`;
+
+// A full commit id (SHA-1 or SHA-256 repositories): the approval and the run
+// must resolve to the same commit, which a branch name or HEAD cannot promise.
+const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 const DEFAULT_WAIT_SECONDS = 300;
 const MAXIMUM_WAIT_SECONDS = 1800;
@@ -48,6 +64,34 @@ async function describeJob(service: RemoteRunService, job: RemoteRunJob, fromOff
   return lines.join('\n');
 }
 
+function formatSeconds(job: RemoteRunJob): string {
+  if (!job.startedAt || !job.finishedAt) return '';
+  const seconds = Math.round((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000);
+  return seconds >= 60 ? `, ran ${Math.floor(seconds / 60)}m ${seconds % 60}s` : `, ran ${seconds}s`;
+}
+
+/** One line per step, then the output of the step that matters: the failed one, the running one or the last. */
+async function describePipeline(service: RemoteRunService, pipelineId: string, jobs: RemoteRunJob[]): Promise<string> {
+  const commit = jobs[0]?.commit ?? '';
+  const lines = [`Pipeline ${pipelineId} for commit ${commit.slice(0, 12)}:`];
+  jobs.forEach((job, index) => {
+    const exit = job.exitCode !== null ? ` (exit ${job.exitCode})` : '';
+    const reason = job.error ? ` - ${job.error}` : job.note ? ` - ${job.note}` : '';
+    lines.push(`  ${index + 1}. ${job.pipelineStep} on "${job.runner}": ${job.status}${exit}${formatSeconds(job)}${reason} [job ${job.jobId}]`);
+  });
+  const failed = jobs.find((job) => isTerminalJob(job) && job.status !== 'succeeded' && !job.error?.startsWith('Skipped:'));
+  const focus = failed ?? jobs.find((job) => !isTerminalJob(job)) ?? jobs.at(-1);
+  if (isPipelineFinished(jobs)) {
+    lines.push(failed ? `Result: FAILED at step "${failed.pipelineStep}".` : 'Result: all steps succeeded.');
+  } else {
+    lines.push(`Still going. Call pipeline_status with pipeline_id="${pipelineId}" to wait for the rest.`);
+  }
+  if (focus && (focus.status !== 'queued' || isTerminalJob(focus))) {
+    lines.push('', `Step "${focus.pipelineStep}":`, await describeJob(service, focus));
+  }
+  return lines.join('\n');
+}
+
 const signalOf = (extra: unknown): AbortSignal | undefined =>
   (extra && typeof extra === 'object' && 'signal' in extra ? (extra as { signal?: AbortSignal }).signal : undefined);
 
@@ -55,53 +99,170 @@ const clampWait = (seconds: number | undefined) =>
   Math.min(Math.max(seconds ?? DEFAULT_WAIT_SECONDS, 0), MAXIMUM_WAIT_SECONDS) * 1000;
 
 /**
+ * The runners Claude's remote_run may use, and which of them it defaults to.
+ * Runners with a pipeline role (builder, tester) are left out for now: a sync
+ * copies the whole working folder, and those roles are meant to get only a
+ * commit (builder) or build artifacts (tester). Until the pipeline hands them
+ * that, only the user runs commands on them, from the Runner tab, and Claude
+ * reaches them only through pipeline_submit. Used below.
+ */
+export function runnersForTools(service: RemoteRunService): { runners: RemoteRunner[]; defaultRunner: string | null } {
+  const { runners, defaultRunner } = service.getRunners();
+  const usable = runners.filter((runner) => !runner.role);
+  const fallback = usable.find((runner) => runner.name === defaultRunner) ?? usable[0];
+  return { runners: usable, defaultRunner: fallback ? fallback.name : null };
+}
+
+/**
+ * The runner a remote_run call goes to: the one asked for, else the tools'
+ * default. A builder/tester runner is refused with a message for Claude; an
+ * unknown name is left for service.submit to reject. Used by remote_run.
+ */
+export function chooseToolRunner(service: RemoteRunService, requested: string | undefined): { runnerName: string | undefined } | { refusal: string } {
+  const open = runnersForTools(service);
+  const others = open.runners.map((runner) => `"${runner.name}"`).join(', ');
+  const alternative = [
+    others ? `For other commands use ${others}.` : '',
+    `Builds and tests on build-pipeline runners go through pipeline_submit: commit, then pass the commit id; the steps come from ${PIPELINE_CONFIG_FILE}.`,
+  ].filter(Boolean).join(' ');
+  // Without a general runner, leaving the name out must not fall through to
+  // the service's default, which is then a builder or tester.
+  if (!requested && !open.defaultRunner) {
+    return { refusal: `No runner is open to remote_run (only build-pipeline runners are configured). ${alternative}` };
+  }
+  const runnerName = requested ?? open.defaultRunner ?? undefined;
+  const roleRunner = service.getRunners().runners.find((runner) => runner.name === runnerName && runner.role);
+  if (!roleRunner) return { runnerName };
+  return {
+    refusal: `Runner "${roleRunner.name}" serves the ${roleRunner.role} role of the build pipeline and is not open to remote_run. ${alternative}`,
+  };
+}
+
+/**
  * Builds the in-process MCP server for one Claude run in `projectPath`. A new
  * instance per run: an MCP server object belongs to a single connection.
  */
-export function createRemoteRunMcpServer(service: RemoteRunService, run: { projectPath: string; sessionId?: string | null }) {
-  const { runners, defaultRunner } = service.getRunners();
-  const runnerList = runners.map((runner) => `"${runner.name}"${runner.name === defaultRunner ? ' (default)' : ''}`).join(', ');
+export function createRemoteRunMcpServer(
+  service: RemoteRunService,
+  git: PipelineGit,
+  run: { projectPath: string; sessionId?: string | null },
+) {
+  const { runners, defaultRunner } = runnersForTools(service);
+  const runnerList = runners
+    .map((runner) => `"${runner.name}"${runner.name === defaultRunner ? ' (default)' : ''}`)
+    .join(', ');
+  const roleRunners = service.getRunners().runners.filter((runner) => runner.role);
+  const roleList = roleRunners.map((runner) => `"${runner.name}" (${runner.role})`).join(', ');
+
+  const instructions: string[] = [];
+  if (runners.length > 0) {
+    instructions.push(
+      `Runners available for building and running this project: ${runnerList}.`,
+      'Use remote_run for builds, tests and programs the user wants run on a runner rather than on this server.',
+    );
+  }
+  if (roleRunners.length > 0) {
+    instructions.push(
+      `Build pipeline runners: ${roleList}. They only run the steps of ${PIPELINE_CONFIG_FILE} for a commit:`,
+      'commit your change, then call pipeline_submit with the full commit id (git rev-parse HEAD).',
+    );
+  }
+
+  const remoteRunTool = tool(
+    'remote_run',
+    [
+      `Runs a shell command on a runner machine (${runnerList}) in a synced copy of the current project.`,
+      'First mirrors the project folder to the runner with rsync (.git, node_modules and .gitignore\'d paths are not copied; files the runner created in those paths are kept, so installed dependencies and build caches persist between runs).',
+      'Then runs the command with bash in a login shell in that copy, detached, so it survives network drops between this server and the runner.',
+      'Jobs for the same project run one at a time. If the runner is offline the job waits and starts when it is back.',
+      'Returns the exit code and the end of the output; runner paths in the output are shown as the local project paths.',
+      `Waits up to wait_seconds (default ${DEFAULT_WAIT_SECONDS}); if the job is still going, the result says so and remote_job continues waiting.`,
+    ].join(' '),
+    {
+      command: z.string().min(1).describe('Shell command (bash), e.g. "make -j8 && ./run_tests"'),
+      runner: z.string().optional().describe(`Runner name; defaults to ${defaultRunner ? `"${defaultRunner}"` : 'the first runner'}`),
+      wait_seconds: z.number().int().min(0).max(MAXIMUM_WAIT_SECONDS).optional()
+        .describe('How long to wait for the job to finish before returning'),
+    },
+    async (args, extra) => {
+      const choice = chooseToolRunner(service, args.runner);
+      if ('refusal' in choice) return textResult(choice.refusal, true);
+      const { runnerName } = choice;
+      let job: RemoteRunJob;
+      try {
+        job = await service.submit({
+          command: args.command,
+          runnerName,
+          projectPath: run.projectPath,
+          sessionId: run.sessionId ?? null,
+        });
+      } catch (error) {
+        return textResult(`Could not start: ${error instanceof Error ? error.message : String(error)}`, true);
+      }
+      const settled = (await service.waitForJob(job.jobId, clampWait(args.wait_seconds), signalOf(extra))) ?? job;
+      return textResult(await describeJob(service, settled), settled.status === 'failed' || settled.status === 'lost');
+    },
+  );
+
+  const pipelineTools = [
+    tool(
+      'pipeline_submit',
+      [
+        `Runs the build pipeline for one commit: the steps of ${PIPELINE_CONFIG_FILE} as that commit has it, in order, each on a runner of its role (${roleList || 'none configured'}).`,
+        'Every step gets that commit\'s files (not the working folder; uncommitted changes are not included), and a step starts only when the one before succeeded.',
+        'Commit first and pass the full commit id from `git rev-parse HEAD`. The user approves the run with the commands shown.',
+        `Waits up to wait_seconds (default ${DEFAULT_WAIT_SECONDS}); if steps are still going, pipeline_status continues waiting.`,
+      ].join(' '),
+      {
+        commit: z.string().regex(FULL_COMMIT_ID, 'the full commit id (git rev-parse HEAD)'),
+        wait_seconds: z.number().int().min(0).max(MAXIMUM_WAIT_SECONDS).optional()
+          .describe('How long to wait for the pipeline to finish before returning'),
+      },
+      async (args, extra) => {
+        let submitted: Awaited<ReturnType<typeof submitPipeline>>;
+        let plan: Awaited<ReturnType<typeof planPipeline>>;
+        try {
+          plan = await planPipeline(service, git, run.projectPath, args.commit);
+          if (plan.commit !== args.commit) {
+            return textResult(`"${args.commit}" resolves to ${plan.commit}; pass the full commit id.`, true);
+          }
+          submitted = await submitPipeline(service, plan, run);
+        } catch (error) {
+          return textResult(`Could not start the pipeline: ${error instanceof Error ? error.message : String(error)}`, true);
+        }
+        const jobs = await waitForPipeline(service, submitted.jobs, clampWait(args.wait_seconds), signalOf(extra));
+        const failed = jobs.some((job) => job.status === 'failed' || job.status === 'lost');
+        const omitted = plan.omittedSubmodules.length > 0
+          ? `Note: submodules are not sent to runners; these paths are empty there: ${plan.omittedSubmodules.join(', ')}\n`
+          : '';
+        return textResult(omitted + await describePipeline(service, submitted.pipelineId, jobs), failed);
+      },
+    ),
+    tool(
+      'pipeline_status',
+      'Shows a pipeline run started by pipeline_submit: each step\'s status and the output of the failed (or current) step. Waits up to wait_seconds for it to finish first.',
+      {
+        pipeline_id: z.string().min(1),
+        wait_seconds: z.number().int().min(0).max(MAXIMUM_WAIT_SECONDS).optional()
+          .describe(`How long to wait for the pipeline to finish (default ${DEFAULT_WAIT_SECONDS}; 0 to just look)`),
+      },
+      async (args, extra) => {
+        const found = findPipelineJobs(service, run.projectPath, args.pipeline_id);
+        if (found.length === 0) return textResult(`No pipeline ${args.pipeline_id} in this project`, true);
+        const jobs = await waitForPipeline(service, found, clampWait(args.wait_seconds), signalOf(extra));
+        const failed = jobs.some((job) => job.status === 'failed' || job.status === 'lost');
+        return textResult(await describePipeline(service, args.pipeline_id, jobs), failed);
+      },
+    ),
+  ];
 
   return createSdkMcpServer({
     name: REMOTE_RUN_MCP_SERVER_NAME,
     version: '1.0.0',
-    instructions: [
-      `Runners available for building and running this project: ${runnerList}.`,
-      'Use remote_run for builds, tests and programs the user wants run on a runner rather than on this server.',
-    ].join(' '),
+    instructions: instructions.join(' '),
     tools: [
-      tool(
-        'remote_run',
-        [
-          `Runs a shell command on a runner machine (${runnerList}) in a synced copy of the current project.`,
-          'First mirrors the project folder to the runner with rsync (.git, node_modules and .gitignore\'d paths are not copied; files the runner created in those paths are kept, so installed dependencies and build caches persist between runs).',
-          'Then runs the command with bash in a login shell in that copy, detached, so it survives network drops between this server and the runner.',
-          'Jobs for the same project run one at a time. If the runner is offline the job waits and starts when it is back.',
-          'Returns the exit code and the end of the output; runner paths in the output are shown as the local project paths.',
-          `Waits up to wait_seconds (default ${DEFAULT_WAIT_SECONDS}); if the job is still going, the result says so and remote_job continues waiting.`,
-        ].join(' '),
-        {
-          command: z.string().min(1).describe('Shell command (bash), e.g. "make -j8 && ./run_tests"'),
-          runner: z.string().optional().describe(`Runner name; defaults to ${defaultRunner ? `"${defaultRunner}"` : 'the first runner'}`),
-          wait_seconds: z.number().int().min(0).max(MAXIMUM_WAIT_SECONDS).optional()
-            .describe('How long to wait for the job to finish before returning'),
-        },
-        async (args, extra) => {
-          let job: RemoteRunJob;
-          try {
-            job = await service.submit({
-              command: args.command,
-              runnerName: args.runner,
-              projectPath: run.projectPath,
-              sessionId: run.sessionId ?? null,
-            });
-          } catch (error) {
-            return textResult(`Could not start: ${error instanceof Error ? error.message : String(error)}`, true);
-          }
-          const settled = (await service.waitForJob(job.jobId, clampWait(args.wait_seconds), signalOf(extra))) ?? job;
-          return textResult(await describeJob(service, settled), settled.status === 'failed' || settled.status === 'lost');
-        },
-      ),
+      ...(runners.length > 0 ? [remoteRunTool] : []),
+      ...(roleRunners.length > 0 ? pipelineTools : []),
       tool(
         'remote_job',
         'Shows a Remote Run job: its status, exit code and output. Waits up to wait_seconds for it to finish first. Pass offset (from a previous result) to get only the output after it.',

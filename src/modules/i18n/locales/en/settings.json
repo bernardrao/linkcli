@@ -114,6 +114,7 @@
     "voice": "Voice",
     "tasks": "Tasks",
     "browser": "Browser",
+    "runners": "Runners",
     "notifications": "Notifications",
     "plugins": "Plugins",
     "about": "About"
@@ -935,5 +936,39 @@
     "releases": "Releases",
     "basedOn": "Based on",
     "upstreamBase": "Upstream base"
+  },
+  "runnersSettings": {
+    "serverKeyTitle": "Server key",
+    "serverKeyDescription": "Runners accept only this key. The install scripts put it in the runner user's authorized keys; nothing secret is shown here.",
+    "loading": "Loading…",
+    "copy": "Copy",
+    "scriptsHint": "Copy the runner scripts from {{dir}} on this server to the runner machine (install-builder.sh, install-tester.sh, linkcli-runner-role.sh, linkcli-runner-setup.sh), then run there:",
+    "install": {
+      "builder": "Builder (compiles; no AI)",
+      "tester": "Tester"
+    },
+    "installHint": "Each command creates the role's user (linkcli-builder / linkcli-tester), its work folder under /srv/linkcli and its authorized key, then prints one line starting with linkcli-runner: and saves it to a .txt file.",
+    "addTitle": "Add runner",
+    "addDescription": "Paste the line the install script printed, or upload the .txt file it saved.",
+    "registrationLabel": "Runner registration",
+    "check": "Check",
+    "upload": "Upload file",
+    "add": "Add runner",
+    "added": "Added {{name}}. It is ready to use; no restart needed.",
+    "hostHint": "How this server reaches the runner (IP or host name). The script guessed it; correct it if needed.",
+    "fields": {
+      "name": "Name",
+      "role": "Role",
+      "user": "User",
+      "root": "Work folder",
+      "hostKey": "Host key",
+      "host": "Address"
+    },
+    "listTitle": "Runners",
+    "none": "No runners yet.",
+    "default": "default",
+    "remove": "Remove",
+    "confirmRemove": "Really remove",
+    "fromServerSettings": "from /etc/default/linkcli"
   }
 }

@@ -19,7 +19,11 @@ export type ProcessResult = {
 export type TransportSettings = {
   /** Folder for known_hosts and ssh control sockets (under the app data dir). */
   stateDir: string;
-  sshKeyPath: string | null;
+  /**
+   * Private key passed to ssh with -i; null leaves key choice to ssh. A
+   * function is asked on every connection (the key may be created later).
+   */
+  sshKeyPath: string | null | (() => string | null);
 };
 
 /** ssh's own "could not connect / connection dropped" exit code. */
@@ -81,8 +85,9 @@ export function sshOptionArgs(settings: TransportSettings): string[] {
   if (Buffer.byteLength(controlPath) - 2 + 40 + 17 < 104) {
     args.push('-o', 'ControlMaster=auto', '-o', `ControlPath=${controlPath}`, '-o', 'ControlPersist=120');
   }
-  if (settings.sshKeyPath) {
-    args.push('-i', settings.sshKeyPath, '-o', 'IdentitiesOnly=yes');
+  const sshKeyPath = typeof settings.sshKeyPath === 'function' ? settings.sshKeyPath() : settings.sshKeyPath;
+  if (sshKeyPath) {
+    args.push('-i', sshKeyPath, '-o', 'IdentitiesOnly=yes');
   }
   return args;
 }
@@ -137,7 +142,20 @@ export type RunnerTransport = {
   /** Runs a bash script on the runner (sent on stdin). */
   runScript(runner: RemoteRunner, script: string, options?: RunProcessOptions): Promise<ProcessResult>;
   /** Mirrors a local folder into a runner folder. */
-  syncProject(runner: RemoteRunner, localDir: string, remoteDir: string, filterRules: string[], signal?: AbortSignal): Promise<ProcessResult>;
+  /**
+   * Mirrors `localDir` into `remoteDir`. With `compareContent` files are
+   * compared by checksum and modification times are not copied: for a commit
+   * export, whose files all carry the export time, so unchanged files keep
+   * their runner timestamps and an incremental build stays incremental.
+   */
+  syncProject(
+    runner: RemoteRunner,
+    localDir: string,
+    remoteDir: string,
+    filterRules: string[],
+    signal?: AbortSignal,
+    options?: { compareContent?: boolean },
+  ): Promise<ProcessResult>;
 };
 
 /** The real transport: the system ssh and rsync. */
@@ -146,9 +164,9 @@ export function createSshTransport(settings: TransportSettings): RunnerTransport
     runScript(runner, script, options) {
       return runProcess('ssh', [...sshOptionArgs(settings), '--', runner.destination, 'bash -s'], { ...options, input: script });
     },
-    syncProject(runner, localDir, remoteDir, filterRules, signal) {
+    syncProject(runner, localDir, remoteDir, filterRules, signal, options) {
       const args = [
-        '-rlptz', '--delete', '--partial',
+        ...(options?.compareContent ? ['-rlpzc'] : ['-rlptz']), '--delete', '--partial',
         // Excluded paths are never deleted on the runner (no --delete-excluded),
         // so its own build output and installed dependencies survive a sync.
         ...filterRules.flatMap((rule) => ['--filter', rule]),

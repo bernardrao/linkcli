@@ -78,7 +78,7 @@ test('listeners hear every append; a big body has its strings cut', async () => 
 test('a failed write is logged and returns null instead of throwing', () => {
   const errors: unknown[] = [];
   const service = createChannelService({
-    store: { append: () => { throw new Error('disk full'); }, listAfter: () => [], listLatest: () => [], deleteOlderThan: () => 0 },
+    store: { append: () => { throw new Error('disk full'); }, listAfter: () => [], listLatest: () => [], deleteOlderThan: () => 0, listUnclosed: () => [] },
     nodeName: 'n',
     maxBodyBytes: 1024,
     retentionDays: 1,
@@ -86,6 +86,23 @@ test('a failed write is logged and returns null instead of throwing', () => {
   });
   assert.equal(service.append({ channel: 's', fromNode: '', fromRole: 'system', kind: 'k' }), null);
   assert.equal(errors.length, 1);
+});
+
+test('requests with no answer or cancellation after them are listed as unclosed', async () => {
+  await withDatabase(() => {
+    const service = makeService();
+    const add = (channel: string, kind: string, correlationId: string) => service.append({ channel, fromNode: '', fromRole: 'system', kind, correlationId });
+    add('s1', 'input.requested', 'r1');
+    add('s1', 'input.answered', 'r1');
+    add('s1', 'input.requested', 'r2');
+    add('s2', 'input.requested', 'r3');
+    add('s2', 'input.cancelled', 'r3');
+    add('s2', 'input.requested', 'r4');
+    // The same correlation id in another channel does not close it.
+    add('s3', 'input.answered', 'r4');
+    const open = service.listUnclosed('input.requested', ['input.answered', 'input.cancelled']);
+    assert.deepEqual(open.map((event) => [event.channel, event.correlationId]), [['s1', 'r2'], ['s2', 'r4']]);
+  });
 });
 
 test('pruning deletes events older than the retention period', async () => {
