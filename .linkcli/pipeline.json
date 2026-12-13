@@ -1,0 +1,4 @@
+{"steps":[
+  {"name":"build","role":"builder","run":"npm ci && npm run build"},
+  {"name":"test","role":"tester","run":"npm ci && npm test"}
+]}
