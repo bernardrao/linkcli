@@ -86,6 +86,8 @@ type ListedEntry = { type: string; size: number; name: string; sha256: string };
  */
 function buildListScript(dir: string, hash: boolean): string {
   return [
+    // The box itself must not be a link either: cd and rsync would follow it.
+    `if [ -L ${shellQuote(dir)} ]; then echo 'the mailbox folder is a symbolic link' >&2; exit 3; fi`,
     `cd -- ${shellQuote(dir)} 2>/dev/null || exit 0`,
     "find . -mindepth 1 -printf '%y\\0%s\\0%P\\0' | while IFS= read -r -d '' y && IFS= read -r -d '' s && IFS= read -r -d '' p; do",
     hash

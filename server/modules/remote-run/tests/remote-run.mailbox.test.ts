@@ -110,6 +110,10 @@ test('collect refuses symbolic links, odd names and outboxes over the limits', a
   };
   assert.match(await check((_runner, outbox) => symlinkSync('/etc/passwd', path.join(outbox, 'passwd'))), /symbolic link: passwd/);
   assert.match(await check((_runner, outbox) => writeFileSync(path.join(outbox, 'two\nlines'), 'x')), /control character/);
+  assert.match(await check((_runner, outbox) => {
+    rmSync(outbox, { recursive: true });
+    symlinkSync('/etc', outbox);
+  }), /the mailbox folder is a symbolic link/);
   assert.match(await check((runner) => writeOutbox(runner, { 'b.txt': 'x', 'c.txt': 'y' }), { maxFiles: 2 }), /more than 2 files/);
   assert.match(await check(() => undefined, { maxTotalBytes: 3 }), /more than 3 bytes in all/);
 });
