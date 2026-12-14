@@ -1948,7 +1948,7 @@ export function useChatComposerState({
   const handlePermissionDecision = useCallback(
     (
       requestIds: string | string[],
-      decision: { allow?: boolean; message?: string; rememberEntry?: string | null; updatedInput?: unknown },
+      decision: { allow?: boolean; message?: string; reason?: string; rememberEntry?: string | null; updatedInput?: unknown },
     ) => {
       const ids = Array.isArray(requestIds) ? requestIds : [requestIds];
       const validIds = ids.filter(Boolean);
@@ -1963,6 +1963,8 @@ export function useChatComposerState({
           allow: Boolean(decision?.allow),
           updatedInput: decision?.updatedInput,
           message: decision?.message,
+          // The user's own words when sending something back: the server logs them on the plan or decision.
+          reason: decision?.reason,
           rememberEntry: decision?.rememberEntry,
           device: describeThisDevice(),
         });
