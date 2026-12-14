@@ -311,7 +311,7 @@ bash scripts/deb/build.sh     # deb 包 → release/deb/linkcli-server_<版本>_
 - 本项目基于 **CloudCLI UI (https://github.com/siteboon/claudecodeui)**，© 2025-2026 Siteboon AI B.V. and contributors。
 - 修改部分 © 2026 Bernard Rao (vectorlink.cc)。
 - 整体以 [AGPL-3.0-or-later](LICENSE) 发布，包括原项目在 `LICENSE` 末尾按第 7 条附加的条款；版权与署名见 [NOTICE](NOTICE)。
-- 源代码：<https://github.com/bernardrao/vlink-cli>。如果你把它作为网络服务提供给别人使用，需要按 AGPL 向使用者提供对应的源代码（应用的「设置 → 关于」里有源码链接）。
+- 源代码：<https://github.com/bernardrao/linkcli>。如果你把它作为网络服务提供给别人使用，需要按 AGPL 向使用者提供对应的源代码（应用的「设置 → 关于」里有源码链接）。
 - "CloudCLI" 和 "Siteboon" 是原作者的名称，本项目不使用它们作推广。
 
 感谢原作者和所有贡献者。

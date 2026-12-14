@@ -72,7 +72,7 @@ Conflicts: vlink-server, cloudcli-server
 Replaces: vlink-server, cloudcli-server
 Section: devel
 Priority: optional
-Homepage: https://github.com/bernardrao/vlink-cli
+Homepage: https://github.com/bernardrao/linkcli
 Description: LinkCli web UI for Claude Code, as a system service
  Single self-contained executable (Node.js runtime included) plus a
  systemd service, linkcli-server, that serves the LinkCli web UI for

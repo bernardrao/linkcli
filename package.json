@@ -1,6 +1,6 @@
 {
   "name": "linkcli",
-  "version": "26.1214.638",
+  "version": "26.1214.841",
   "productName": "LinkCli",
   "desktopName": "ai.cloudcli.desktop.desktop",
   "description": "LinkCli: a web UI for Claude Code and other coding agents. Based on CloudCLI UI (https://github.com/siteboon/claudecodeui).",
@@ -19,13 +19,13 @@
     "scripts/",
     "README.md"
   ],
-  "homepage": "https://github.com/bernardrao/vlink-cli",
+  "homepage": "https://github.com/bernardrao/linkcli",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bernardrao/vlink-cli.git"
+    "url": "git+https://github.com/bernardrao/linkcli.git"
   },
   "bugs": {
-    "url": "https://github.com/bernardrao/vlink-cli/issues"
+    "url": "https://github.com/bernardrao/linkcli/issues"
   },
   "scripts": {
     "dev": "concurrently --kill-others \"npm run server:dev\" \"npm run client\"",

@@ -1,5 +1,5 @@
 /** Where packaged builds (single executable, deb) are published. */
-export const RELEASES_URL = 'https://github.com/bernardrao/vlink-cli/releases';
+export const RELEASES_URL = 'https://github.com/bernardrao/linkcli/releases';
 
 type SystemUpdateCommandResult = {
   exitCode: number | null;

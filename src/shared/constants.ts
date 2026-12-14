@@ -33,7 +33,7 @@ export const APP_NAME = 'LinkCli';
 export const APP_COPYRIGHT = '© 2026 Bernard Rao (vectorlink.cc)';
 /** This fork's public repository: source (AGPL-3.0 §13), releases and issues. */
 export const APP_REPO_OWNER = 'bernardrao';
-export const APP_REPO_NAME = 'vlink-cli';
+export const APP_REPO_NAME = 'linkcli';
 export const APP_REPO_URL = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}`;
 /** The project this one is based on; its licence requires this attribution to stay visible. */
 export const UPSTREAM_NAME = 'CloudCLI UI';

@@ -279,10 +279,10 @@ Environment Variables:
                       session, like linkcli attach; native runs the provider's CLI
 
 Documentation:
-  ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}
+  ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/linkcli'}
 
 Report Issues:
-  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/bernardrao/vlink-cli/issues'}
+  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/bernardrao/linkcli/issues'}
 `);
 }
 
@@ -328,7 +328,7 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dependencies.output.error(`${terminalTextStyles.error('[ERROR]')} Update failed: ${message}`);
-      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Releases: ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/vlink-cli'}/releases`);
+      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Releases: ${dependencies.packageMetadata.homepage || 'https://github.com/bernardrao/linkcli'}/releases`);
     }
   };
 
