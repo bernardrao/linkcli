@@ -553,6 +553,9 @@
     "inProgress": "In progress…",
     "exitCode": "exit {{code}}",
     "outputTail": "Output (last part)",
+    "mailReceived": "received {{count}} file(s), {{size}}; sha256 checked on the runner",
+    "mailSent": "sent {{count}} file(s), {{size}}, to {{to}}",
+    "buildResult": "Build result: {{status}}, {{count}} artifact(s)",
     "status": {
       "succeeded": "Succeeded",
       "failed": "Failed",

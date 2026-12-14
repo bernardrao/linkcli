@@ -102,10 +102,14 @@ export const PlanProposalPanel: React.FC<PermissionPanelProps> = ({ request, onD
         <ConfirmationRequest>
           <div className="min-w-0 flex-1 space-y-1" data-testid="plan-proposal">
             <div className="font-medium text-foreground">{t('workPlan.planTitle', { defaultValue: 'Approve a work plan' })}</div>
-            {text(input.goal) && <div className="text-sm text-foreground">{text(input.goal)}</div>}
+            {/* The architect's own line breaks (numbered items) keep the goal readable. */}
+            {text(input.goal) && <div className="whitespace-pre-wrap break-words text-sm text-foreground">{text(input.goal)}</div>}
             {scope.length > 0 && (
               <div className="text-xs text-muted-foreground">
-                {t('workPlan.scope', { defaultValue: 'Scope' })}: {scope.join(', ')}
+                {t('workPlan.scope', { defaultValue: 'Scope' })}:
+                <ul className="ml-4 list-disc">
+                  {scope.map((entry, index) => <li key={`${entry}-${index}`} className="break-all">{entry}</li>)}
+                </ul>
               </div>
             )}
             {problem && <div className="text-xs text-red-700 dark:text-red-300">{problem}</div>}

@@ -390,6 +390,9 @@
     "inProgress": "執行中…",
     "exitCode": "結束碼 {{code}}",
     "outputTail": "輸出（末尾部分）",
+    "mailReceived": "收到 {{count}} 個檔案，{{size}}；已在 runner 上校驗 sha256",
+    "mailSent": "送出 {{count}} 個檔案，{{size}}，給 {{to}}",
+    "buildResult": "編譯結論：{{status}}，{{count}} 個產物",
     "status": {
       "succeeded": "成功",
       "failed": "失敗",

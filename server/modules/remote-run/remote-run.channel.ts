@@ -16,6 +16,15 @@ import type { ChannelEvent, ChannelEventInput, ChannelRole, RemoteRunJob } from 
  *
  * A pipeline step's events also carry the pipeline id, step and commit, and
  * its started/finished events come from the runner's role (builder, tester).
+ * A pipeline step also writes, under the same correlation id:
+ *
+ *   mail.received  after job.started, when the previous step's mail was put
+ *                  in its inbox and every sha256 matched on the runner
+ *   mail.sent      after job.finished, when it left files in its outbox
+ *                  (name, size, sha256; to the next step's role, or to the
+ *                  architect on la25 for the last step)
+ *   build.result   after job.finished, for a builder step: status, duration,
+ *                  artifacts (the outbox's files) and the end of the log
  */
 
 type ChannelWriter = {
@@ -26,6 +35,8 @@ type ChannelWriter = {
 const REMOTE_RUN_TOOL_NAME = `mcp__${REMOTE_RUN_MCP_SERVER_NAME}__remote_run`;
 // How much of the end of the output goes into job.finished; the full log stays in Remote Run.
 const OUTPUT_TAIL_BYTES = 4 * 1024;
+// How much of the end of the output build.result keeps as its log summary.
+const LOG_SUMMARY_BYTES = 1024;
 // How far back to look for the permission answer that allowed a job.
 const APPROVAL_LOOKBACK_EVENTS = 50;
 
@@ -101,6 +112,7 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
     }
     const startedMs = job.startedAt ? Date.parse(job.startedAt) : Number.NaN;
     const finishedMs = job.finishedAt ? Date.parse(job.finishedAt) : Number.NaN;
+    const durationMs = Number.isFinite(startedMs) && Number.isFinite(finishedMs) ? finishedMs - startedMs : null;
     channel.append({
       channel: sessionId,
       fromNode: job.runner,
@@ -114,9 +126,77 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
         status: job.status,
         exitCode: job.exitCode,
         error: job.error,
-        durationMs: Number.isFinite(startedMs) && Number.isFinite(finishedMs) ? finishedMs - startedMs : null,
+        durationMs,
         outputBytes,
         outputTail,
+      },
+    });
+    if (!job.pipelineId) return;
+
+    const mail = job.status === 'succeeded' ? await service.readMail(job.jobId).catch(() => null) : null;
+    const role = roleOf(job);
+    if (mail && mail.files.length > 0) {
+      const next = service.listJobs({ projectPath: job.projectPath, limit: 500 }).find((other) => other.afterJobId === job.jobId);
+      const nextRole = next ? roleOf(next) : 'architect';
+      channel.append({
+        channel: sessionId,
+        fromNode: job.runner,
+        fromRole: role,
+        kind: 'mail.sent',
+        correlationId: job.jobId,
+        body: {
+          ...pipelineOf(job),
+          jobId: job.jobId,
+          fromRole: role,
+          toRole: nextRole,
+          toRunner: next ? next.runner : null,
+          files: mail.files,
+          totalBytes: mail.totalBytes,
+        },
+      });
+    }
+    if (role === 'builder') {
+      // Whole lines only: the summary starts after the first newline of the tail.
+      const tail = outputTail.slice(-LOG_SUMMARY_BYTES);
+      const cut = outputTail.length > LOG_SUMMARY_BYTES ? tail.indexOf('\n') : -1;
+      channel.append({
+        channel: sessionId,
+        fromNode: job.runner,
+        fromRole: role,
+        kind: 'build.result',
+        correlationId: job.jobId,
+        body: {
+          ...pipelineOf(job),
+          jobId: job.jobId,
+          status: job.status,
+          exitCode: job.exitCode,
+          error: job.error,
+          durationMs,
+          artifacts: mail?.files ?? [],
+          artifactsBytes: mail?.totalBytes ?? 0,
+          logSummary: cut >= 0 ? tail.slice(cut + 1) : tail,
+        },
+      });
+    }
+  };
+
+  const writeReceived = async (job: RemoteRunJob, sessionId: string) => {
+    if (!job.afterJobId) return;
+    const mail = await service.readMail(job.afterJobId).catch(() => null);
+    if (!mail || mail.files.length === 0) return;
+    channel.append({
+      channel: sessionId,
+      fromNode: job.runner,
+      fromRole: roleOf(job),
+      kind: 'mail.received',
+      correlationId: job.jobId,
+      body: {
+        ...pipelineOf(job),
+        jobId: job.jobId,
+        fromJobId: mail.jobId,
+        files: mail.files.length,
+        totalBytes: mail.totalBytes,
+        verified: true,
       },
     });
   };
@@ -159,6 +239,8 @@ export function recordRemoteRunJobsInChannel(service: RemoteRunService, channel:
         correlationId: job.jobId,
         body: { ...pipelineOf(job), jobId: job.jobId, runner: job.runner, remoteDir: job.remoteDir },
       });
+      // The step only started after its inbox checked out.
+      if (job.pipelineId) void writeReceived(job, sessionId);
     }
     if (stage === 'finished') {
       void writeFinished(job, sessionId);

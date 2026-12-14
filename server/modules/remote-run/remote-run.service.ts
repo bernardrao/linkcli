@@ -3,6 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 
 import type { RemoteRunConfig } from '@/modules/remote-run/remote-run.config.js';
+import type { MailManifest, RunnerMailbox } from '@/modules/remote-run/remote-run.mailbox.js';
 import {
   isConnectionFailure,
   remoteJobDir,
@@ -37,6 +38,11 @@ export type RemoteRunServiceDependencies = {
    * `cleanup` removes the folder once the sync is done.
    */
   exportCommit?(projectPath: string, commit: string): Promise<{ dir: string; cleanup(): Promise<void> }>;
+  /**
+   * Passes files between pipeline steps (outbox → la25 → next step's inbox).
+   * Without it pipeline steps run as before, with no mail.
+   */
+  mailbox?: RunnerMailbox;
   logger?: Pick<Console, 'warn' | 'error'>;
   now?: () => Date;
   /** Delay between log polls of a running job. */
@@ -123,7 +129,7 @@ const JOB_WRAPPER = [
  * Running it again for the same job is harmless: an existing wrapper pid file
  * means it was already launched, which makes a retry after a dropped link safe.
  */
-function buildStartScript(jobDir: string, projectDir: string, command: string): string {
+function buildStartScript(jobDir: string, projectDir: string, command: string, environment: string[] = []): string {
   const delimiter = `LINKCLI_CMD_${randomUUID().replace(/-/g, '')}`;
   const J = shellQuote(jobDir);
   return [
@@ -131,6 +137,7 @@ function buildStartScript(jobDir: string, projectDir: string, command: string): 
     `if [ -f ${J}/wpid ]; then echo STARTED; exit 0; fi`,
     `mkdir -p ${J}`,
     `cat > ${J}/cmd.sh <<'${delimiter}'`,
+    ...environment,
     command,
     delimiter,
     `setsid nohup bash -lc ${shellQuote(JOB_WRAPPER)} linkcli-job ${shellQuote(projectDir)} ${J} > ${J}/out.log 2>&1 < /dev/null &`,
@@ -301,7 +308,21 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
         return finish(job.jobId, { status: 'failed', error: `Sync failed (rsync exit ${synced.exitCode}): ${synced.stderr}` });
       }
 
-      const started = await transport.runScript(runner, buildStartScript(jobDir, job.remoteDir, job.command));
+      // A pipeline step gets the previous step's mail in its inbox, hashed on the runner.
+      const mailbox = job.pipelineId ? dependencies.mailbox : undefined;
+      if (mailbox) {
+        const delivered = await mailbox.deliver(job, runner, job.afterJobId);
+        if (delivered.kind === 'offline') {
+          await waitForRunner(job.jobId, delivered.detail);
+          continue;
+        }
+        if (delivered.kind === 'failed') {
+          return finish(job.jobId, { status: 'failed', error: delivered.error });
+        }
+      }
+
+      const environment = mailbox ? mailbox.environment(runner, job.projectPath) : [];
+      const started = await transport.runScript(runner, buildStartScript(jobDir, job.remoteDir, job.command, environment));
       if (isConnectionFailure(started.exitCode, 'ssh')) {
         // The start may or may not have happened; the start script is safe to repeat.
         await waitForRunner(job.jobId, started.stderr || 'ssh failed');
@@ -350,6 +371,23 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
         const exitCode = Number.parseInt(stateLine.slice(5), 10);
         const latest = store.get(job.jobId);
         const status = latest?.cancelRequested ? 'cancelled' : exitCode === 0 ? 'succeeded' : 'failed';
+        // A pipeline step's outbox reaches la25 before the step counts as
+        // succeeded, which is what lets the next step start.
+        const mailbox = job.pipelineId ? dependencies.mailbox : undefined;
+        if (status === 'succeeded' && mailbox) {
+          update(job.jobId, { note: 'Collecting the outbox' });
+          const collected = await mailbox.collect(job, runner);
+          if (collected.kind === 'offline') {
+            update(job.jobId, { note: `Runner unreachable (${collected.detail}); collecting the outbox on reconnect` });
+            await sleep(retryIntervalMs);
+            continue;
+          }
+          if (collected.kind === 'failed') {
+            finish(job.jobId, { status: 'failed', exitCode, logBytes, error: collected.error });
+            void transport.runScript(runner, `rm -rf ${shellQuote(jobDir)}`).catch(() => undefined);
+            return;
+          }
+        }
         finish(job.jobId, { status, exitCode: Number.isFinite(exitCode) ? exitCode : null, logBytes });
         // The log is copied; the runner's job folder is no longer needed.
         void transport.runScript(runner, `rm -rf ${shellQuote(jobDir)}`).catch(() => undefined);
@@ -549,6 +587,11 @@ export function createRemoteRunService(dependencies: RemoteRunServiceDependencie
       } finally {
         await handle.close();
       }
+    },
+
+    /** What a pipeline step sent through its outbox, or null (none, or not collected). For the channel log and tools. */
+    async readMail(jobId: string): Promise<MailManifest | null> {
+      return dependencies.mailbox ? dependencies.mailbox.readManifest(jobId) : null;
     },
 
     /** Cancels a job: a queued one at once, a running one by signalling its process group. */

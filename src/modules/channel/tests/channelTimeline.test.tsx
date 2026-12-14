@@ -68,6 +68,30 @@ test('folds a job into one card with its approval and result', async () => {
   expect(screen.getByText('boom')).toBeTruthy();
 });
 
+test('a pipeline step shows the mail it received and sent, and the build result', async () => {
+  const files = [{ name: 'app.bin', size: 2048, sha256: 'ab'.repeat(32) }];
+  stored = [
+    event(1, { kind: 'job.requested', fromRole: 'architect', correlationId: 'j1', body: { command: 'make', runner: 'box-builder' } }),
+    event(2, { kind: 'job.started', fromRole: 'builder', correlationId: 'j1' }),
+    event(3, { kind: 'mail.received', fromRole: 'builder', correlationId: 'j1', body: { files: 1, totalBytes: 10, verified: true } }),
+    event(4, { kind: 'job.finished', fromRole: 'builder', correlationId: 'j1', body: { status: 'succeeded', exitCode: 0 } }),
+    event(5, { kind: 'mail.sent', fromRole: 'builder', correlationId: 'j1', body: { toRole: 'tester', files, totalBytes: 2048 } }),
+    event(6, { kind: 'build.result', fromRole: 'builder', correlationId: 'j1', body: { status: 'succeeded', artifacts: files } }),
+  ];
+  const { ChannelTimeline } = await import('@/modules/channel');
+  render(<ChannelTimeline sessionId="s1" isVisible />);
+
+  await screen.findByText('channel.job');
+  // One card for the whole step.
+  expect(screen.getAllByText('channel.job')).toHaveLength(1);
+  expect(screen.getByText(/channel\.mailReceived/)).toBeTruthy();
+  expect(screen.getByText(/channel\.mailSent/)).toBeTruthy();
+  expect(screen.getByText(/channel\.buildResult/)).toBeTruthy();
+  expect(screen.getByText('app.bin')).toBeTruthy();
+  expect(screen.getByText('2.0 KB')).toBeTruthy();
+  expect(screen.getByTitle('ab'.repeat(32))).toBeTruthy();
+});
+
 test('follows live frames for its own session only and catches up after a reconnect', async () => {
   stored = [event(1, { kind: 'input.requested', correlationId: 'r1', body: { toolName: 'Bash', input: { command: 'ls' } } })];
   const { ChannelTimeline } = await import('@/modules/channel');

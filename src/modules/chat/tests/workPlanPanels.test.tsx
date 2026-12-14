@@ -51,6 +51,19 @@ test('a plan shows its goal, steps with commands and run budget, without "always
   assert.deepEqual(onDecision.mock.calls[0], ['r1', { allow: true }]);
 });
 
+test('a plan keeps the goal\'s line breaks and lists the scope one entry per line', () => {
+  const { getByTestId, getByText } = renderRequest('mcp__linkcli__plan_propose', {
+    ...planInput,
+    goal: 'Mailbox.\n1) outbox\n2) inbox',
+    scope: ['server/a.ts', 'src/b.tsx'],
+  });
+  const goal = getByText(/Mailbox\./);
+  assert.equal(goal.textContent, 'Mailbox.\n1) outbox\n2) inbox');
+  assert.match(goal.className, /whitespace-pre-wrap/);
+  const items = [...getByTestId('plan-proposal').querySelectorAll('li')].map((item) => item.textContent);
+  assert.deepEqual(items, ['server/a.ts', 'src/b.tsx']);
+});
+
 test('a plan that cannot run cannot be approved', () => {
   const { getByText } = renderRequest('mcp__linkcli__plan_propose', { goal: 'x', maxRuns: 5, problem: 'HEAD has no .linkcli/pipeline.json.' });
   assert.ok(getByText(/no \.linkcli\/pipeline\.json/));

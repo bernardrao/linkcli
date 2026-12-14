@@ -552,6 +552,9 @@
     "inProgress": "执行中…",
     "exitCode": "退出码 {{code}}",
     "outputTail": "输出（末尾部分）",
+    "mailReceived": "收到 {{count}} 个文件，{{size}}；已在 runner 上校验 sha256",
+    "mailSent": "发出 {{count}} 个文件，{{size}}，给 {{to}}",
+    "buildResult": "编译结论：{{status}}，{{count}} 个产物",
     "status": {
       "succeeded": "成功",
       "failed": "失败",

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
+import type { MailTransport } from '@/modules/remote-run/remote-run.mailbox.js';
 import type { RemoteRunner } from '@/shared/types.js';
 
 /**
@@ -158,9 +159,22 @@ export type RunnerTransport = {
   ): Promise<ProcessResult>;
 };
 
-/** The real transport: the system ssh and rsync. */
-export function createSshTransport(settings: TransportSettings): RunnerTransport {
+/** The real transport: the system ssh and rsync. Also does the mailbox's copying (remote-run.mailbox.ts). */
+export function createSshTransport(settings: TransportSettings): RunnerTransport & MailTransport {
   return {
+    // -r without -l: symbolic links are skipped, never copied (the mailbox refuses them anyway).
+    pullDir(runner, remoteDir, localDir, signal) {
+      return runProcess('rsync', [
+        '-rt', '--partial', '-e', rsyncShellCommand(settings),
+        '--', `${runner.destination}:${remoteDir.replace(/\/+$/, '')}/`, `${localDir.replace(/\/+$/, '')}/`,
+      ], { signal });
+    },
+    pushDir(runner, localDir, remoteDir, signal) {
+      return runProcess('rsync', [
+        '-rt', '--partial', '-e', rsyncShellCommand(settings),
+        '--', `${localDir.replace(/\/+$/, '')}/`, `${runner.destination}:${remoteDir.replace(/\/+$/, '')}/`,
+      ], { signal });
+    },
     runScript(runner, script, options) {
       return runProcess('ssh', [...sshOptionArgs(settings), '--', runner.destination, 'bash -s'], { ...options, input: script });
     },

@@ -11,6 +11,7 @@ import {
   PIPELINE_SUBMIT_TOOL_NAME,
   PLAN_PROPOSE_TOOL_NAME,
 } from '@/modules/remote-run/remote-run.names.js';
+import { createRunnerMailbox } from '@/modules/remote-run/remote-run.mailbox.js';
 import type { PipelineGit } from '@/modules/remote-run/remote-run.pipeline.js';
 import {
   createWorkPlans,
@@ -47,9 +48,10 @@ function getService(): RemoteRunService {
     const stateDir = path.join(getAppDataDir(), 'remote-run');
     const runners = createRunnerRegistration({ stateDir, envConfig: config });
     registration = runners;
+    const transport = createSshTransport({ stateDir, sshKeyPath: () => runners.sshKeyPath() });
     service = createRemoteRunService({
       config: { ...config, ...runners.merged() },
-      transport: createSshTransport({ stateDir, sshKeyPath: () => runners.sshKeyPath() }),
+      transport,
       store: remoteRunJobsDb,
       logDir: path.join(stateDir, 'logs'),
       getProjectIgnorePatterns: (projectPath) => {
@@ -57,6 +59,8 @@ function getService(): RemoteRunService {
         return project ? projectFileTreeIgnoresDb.getPatterns(project.project_id) : [];
       },
       exportCommit: createCommitExporter(exportsDir()),
+      // Every pipeline step's outbox is kept here, one folder per job.
+      mailbox: createRunnerMailbox({ transport, storeDir: path.join(stateDir, 'mail') }),
     });
     // Each job's request, start and result go into its session's channel log.
     recordRemoteRunJobsInChannel(service, { append: appendChannelEvent, findLatest: findLatestChannelEvent });

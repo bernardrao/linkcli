@@ -103,12 +103,48 @@ function EventLine({ event, children }: { event: ChannelEvent; children: ReactNo
   );
 }
 
+function formatBytes(bytes: number | null): string {
+  if (bytes === null) return '?';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+type MailFileView = { name: string; size: number | null; sha256: string };
+
+function mailFiles(value: unknown): MailFileView[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry) => ({ name: text(entry.name), size: numberOrNull(entry.size), sha256: text(entry.sha256) }));
+}
+
+/** The files a step sent: name, size and the start of the sha256 (the full hash on hover). */
+function MailFileList({ files }: { files: MailFileView[] }) {
+  return (
+    <ul className="mt-0.5 space-y-0.5 text-xs">
+      {files.map((file) => (
+        <li key={file.name} className="flex flex-wrap gap-x-2 font-mono">
+          <span className="break-all">{file.name}</span>
+          <span className="text-muted-foreground">{formatBytes(file.size)}</span>
+          <span className="text-muted-foreground" title={file.sha256}>sha256 {file.sha256.slice(0, 12)}…</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function JobCard({ group }: { group: EventGroup }) {
   const { t } = useTranslation('common');
   const [showOutput, setShowOutput] = useState(false);
   const requested = find(group, 'job.requested');
   const started = find(group, 'job.started');
   const finished = find(group, 'job.finished');
+  // Pipeline steps: the mailbox (D6) and the builder's conclusion.
+  const received = find(group, 'mail.received');
+  const sent = find(group, 'mail.sent');
+  const buildResult = find(group, 'build.result');
+  const sentFiles = mailFiles(sent?.body.files);
   const first = requested ?? group.events[0];
   const request = requested?.body ?? {};
   const approval = request.approval && typeof request.approval === 'object' ? request.approval as Record<string, unknown> : null;
@@ -136,12 +172,38 @@ function JobCard({ group }: { group: EventGroup }) {
         </EventLine>
       )}
       {started && <EventLine event={started}>{t('channel.jobStarted')}</EventLine>}
+      {received && (
+        <EventLine event={received}>
+          {t('channel.mailReceived', {
+            count: numberOrNull(received.body.files) ?? 0,
+            size: formatBytes(numberOrNull(received.body.totalBytes)),
+          })}
+        </EventLine>
+      )}
       {finished && (
         <EventLine event={finished}>
           <span className={cn('font-medium', STATUS_STYLES[status])}>{t(`channel.status.${status}`, { defaultValue: status })}</span>
           {exitCode !== null && ` · ${t('channel.exitCode', { code: exitCode })}`}
           {numberOrNull(result.durationMs) !== null && ` · ${formatDuration(numberOrNull(result.durationMs))}`}
           {text(result.error) && <span className="block text-xs text-red-700 dark:text-red-300">{text(result.error)}</span>}
+        </EventLine>
+      )}
+      {sent && (
+        <EventLine event={sent}>
+          {t('channel.mailSent', {
+            count: sentFiles.length,
+            size: formatBytes(numberOrNull(sent.body.totalBytes)),
+            to: t(`channel.roles.${text(sent.body.toRole)}`, { defaultValue: text(sent.body.toRole) || '?' }),
+          })}
+          <MailFileList files={sentFiles} />
+        </EventLine>
+      )}
+      {buildResult && (
+        <EventLine event={buildResult}>
+          {t('channel.buildResult', {
+            status: t(`channel.status.${text(buildResult.body.status)}`, { defaultValue: text(buildResult.body.status) }),
+            count: mailFiles(buildResult.body.artifacts).length,
+          })}
         </EventLine>
       )}
       {!finished && <p className="py-0.5 text-xs text-muted-foreground">{t('channel.inProgress')}</p>}
@@ -233,7 +295,7 @@ function PlanCard({ group }: { group: EventGroup }) {
         <span className="font-medium uppercase tracking-wide">{t('channel.plan')}</span>
         {text(body.planId) && <span className="font-mono">{text(body.planId).slice(0, 8)}</span>}
       </div>
-      {text(body.goal) && <p className="mb-1 text-sm font-medium">{text(body.goal)}</p>}
+      {text(body.goal) && <p className="mb-1 whitespace-pre-wrap break-words text-sm font-medium">{text(body.goal)}</p>}
       {scope.length > 0 && <p className="mb-1 text-xs text-muted-foreground">{t('channel.planScope', { scope: scope.join(', ') })}</p>}
       {approved && (
         <EventLine event={approved}>

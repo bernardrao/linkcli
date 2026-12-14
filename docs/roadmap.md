@@ -98,13 +98,14 @@
 
 *交接：提交号替代工作目录*
 - [x] 新增"按提交执行"（第一版）：la25 用 `git archive` 把**指定提交**里属于项目的部分导出到临时目录，再 rsync 到 runner，所以未提交的改动和未跟踪的文件不会过去。按内容比较（`rsync -c`，不带 `-t`），没变的文件在 runner 上保留原来的修改时间，C++ 增量编译不会被打成全量。以后再换成 runner 从 git 远端或 bundle 检出。导出的就是已跟踪的文件，所以同步时忽略规则（`.gitignore`、项目忽略项）只在 runner 一端生效：保护 `node_modules`、构建产物不被 `--delete` 删掉，但不再拦发送（rsync 不认 `.gitignore` 里的 `!` 重新包含，否则会漏掉已提交的文件）。2026-12-13 在 bkk156 上首次跑通 build → test（本项目，提交 `1472e8da`）。已知限制：子模块不会导出（确认卡片和结果里会列出这些空目录作为警告），LFS 文件只有指针，标了 `export-ignore` 的路径会被跳过。另外，在 Runner 页签上对同一个编译身份手动跑任务时，同步会带 `-t`，可能把源文件改回比目标文件更旧的时间，`make` 就不会重新编译；手动跑过之后，流水线最好做一次干净构建。
-- [ ] 每次执行在 channel 里记录提交号（已做：流水线步骤的 job 事件带 `pipeline.commit`）；产物记录 sha256（未做）。
-- [ ] 邮筒（D6）：每个身份的工作目录下建 `mailbox/outbox/` 和 `mailbox/inbox/`。
-  - 流水线步骤结束后，只把 outbox 里的文件 rsync 出去，并在 channel 里记一条 `mail.sent`（文件名、大小、sha256、发件角色、收件角色）。
-  - 收件方从 inbox 取文件，校验哈希一致后才使用。
-  - rsync 的源和目标都限定在邮筒路径内，由服务端校验，拒绝 `..` 和符号链接。
-  - 设大小上限。
-- [ ] 产物流转：编译身份的 outbox → 测试身份的 inbox；测试报告和需要你看的产物 → la25 的 inbox。
+- [x] 每次执行在 channel 里记录提交号（流水线步骤的 job 事件带 `pipeline.commit`）和产物的 sha256（`mail.sent`、`build.result`）。
+- [x] 邮筒（D6，`remote-run.mailbox.ts`）：每个身份在工作根目录下有 `mailbox/<项目目录名>/outbox/` 和 `inbox/`。放在项目目录外面，同步的 `--delete` 碰不到；步骤的命令从环境变量 `LINKCLI_OUTBOX` / `LINKCLI_INBOX` 拿到路径。
+  - 每步开始前清空自己的 outbox 和 inbox（不会把上次运行的旧产物当成这次的发出去）；已经启动过的任务重试时不再清空。
+  - 步骤退出码为 0 时，先收 outbox，再标记成功，所以下一步一定在邮件存好之后才开始。服务端先在 runner 上列出 outbox 并检查：只收普通文件，拒绝符号链接和其他类型，拒绝 `..`、`.`、绝对路径、控制字符、超过 200 字符的名字；最多 100 个文件、合计 1 GB。然后 rsync（`-r` 不带 `-l`，不跟随也不复制符号链接）拉回 la25 的 `remote-run/mail/<jobId>/files/`，在 la25 重算 sha256，和 runner 上算出的逐个比对，写 `manifest.json`。任何一项不通过，这一步记为失败（退出码仍是 0，原因写在 error 里），后面的步骤跳过。la25 上的邮件保留 14 天。
+  - channel 里记 `mail.sent`（文件名、大小、sha256、发件角色、收件角色和 runner）。
+  - 收件方校验：下一步开始前，把上一步的邮件推到它的 inbox，在 runner 上逐个算 sha256，和 la25 记录的一致、且没有多余文件才启动命令，否则这一步失败；通过后记 `mail.received`。
+- [x] 产物流转：编译身份的 outbox → 测试身份的 inbox；最后一步（测试）的 outbox 留在 la25（`mail.sent` 的收件角色是 architect）。协作记录的 job 卡片列出收到、发出的文件（名称、大小、sha256 前 12 位）。
+  还没在真机上跑过：本项目的 `.linkcli/pipeline.json` 还没往 outbox 放东西，等新服务装上后用一个后续提交验证。
 - [ ] 测试身份不再同步工作目录（D7）：默认只收产物；项目选项打开时，额外拿同一提交的源码，在沙箱里只读挂载。
 
 *流水线定义*
@@ -121,7 +122,9 @@
   - `test.report`：通过、失败、跳过的数量，失败用例和摘要；
   - `decision`：批准或打回，附原因。
 - [x] 打回的原因自动交给架构师：不是另发一条消息，而是作为 `decision_request` 工具的拒绝回答（`User denied tool use: <原因>`），架构师在同一轮里直接看到。
-- [ ] `decision` 已按"批准/打回 + 原因"记入 channel；`build.result`、`test.report` 还没有单独的消息（决策卡片上的测试数是服务端从日志末尾读出的，见下）。
+- [x] `build.result`：编译角色的步骤结束时记一条，带状态、退出码、耗时、产物（outbox 的文件、大小、sha256）和日志末尾约 1 KB。
+- [ ] `test.report` 还没有单独的消息（决策卡片上的测试数是服务端从日志末尾读出的，见下）。
+- [x] `decision` 按"批准/打回 + 原因"记入 channel。2026-12-14 在 bkk156 上验证了打回：原因回到了架构师那里；同时发现聊天里的权限横幅没把原因传给服务端（`plan.rejected` 和打回的 `decision` 里 reason 为空），已修（`76ca6e2b`）。
 
 *审批：按整个计划（D3）*
 - [x] 新增 MCP 工具 `plan_propose(goal, scope, max_runs)`：改动目标、要动的文件或模块、运行次数上限（默认 5，最多 20）。要跑的步骤由服务端从 HEAD 的 `.linkcli/pipeline.json` 读出，连同命令一起显示。没有单独的 `plan.proposed` 消息：提出计划就是一次确认请求（`input.requested`）。
